@@ -1,0 +1,8 @@
+version: 1
+scenario: rocq-inspect
+profile: headless
+composition: rocq
+recording: authored
+header:
+  class: rocq
+  pin: true

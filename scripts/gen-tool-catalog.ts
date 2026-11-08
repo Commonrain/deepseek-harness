@@ -33,6 +33,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import * as ToolWorkingDirectory from '@deepseek-ai/dsh-tool-working-directory'
 import * as ToolWorktree from '@deepseek-ai/dsh-experimental-tool-worktree'
+import * as ToolRocq from '@deepseek-ai/dsh-tool-rocq'
 import { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
@@ -673,6 +674,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolWorkingDirectory)
     },
     note: 'Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-rocq',
+    dir: 'tool-rocq',
+    source: 'packages/experimental/tool-rocq/src/index.ts',
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.workingDirectory', 'a calling Agent'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolRocq, { binary: process.execPath, cwd: root })
+    },
+    note: 'The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment.',
   },
   {
     pkg: '@deepseek-ai/dsh-experimental-tool-worktree',

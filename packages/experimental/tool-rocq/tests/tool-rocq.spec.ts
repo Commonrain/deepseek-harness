@@ -1,0 +1,227 @@
+/** Real Loader, tool pipeline and managed subprocess tests over an external prover fixture. */
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Include from '@deepseek-ai/cordis-plugin-include'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import AgentLoop from '@deepseek-ai/dsh-agent-loop'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
+import LlmRuntime, { ToolCallId } from '@deepseek-ai/dsh-llm'
+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import LocalSubprocess from '@deepseek-ai/dsh-subprocess-local'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
+import * as ToolRocq from '../src/index.ts'
+
+const script = fileURLToPath(new URL('./fixtures/response.mjs', import.meta.url))
+const response = fileURLToPath(new URL('./fixtures/identity-sentence.json', import.meta.url))
+const source = fileURLToPath(new URL('../../../../ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v', import.meta.url))
+const owned: { ctx: Context; directory: string }[] = []
+
+afterEach(async () => {
+  for (const { ctx, directory } of owned.splice(0).reverse()) {
+    try {
+      await ctx.fiber.dispose()
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+})
+
+async function mount(overrides: Partial<ToolRocq.Config> = {}) {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'dsh-rocq-')))
+  const ctx = new Context()
+  owned.push({ ctx, directory })
+  await writeFile(join(directory, 'Subject.v'), await readFile(source))
+  const argsFile = join(directory, 'argv.json')
+  const readyFile = join(directory, 'ready')
+  const config: ToolRocq.Config = { binary: process.execPath, cwd: directory,
+    binaryArgs: [script, '--fixture-response', response, '--record-args', argsFile, '--fixture-ready', readyFile], ...overrides }
+  const modules = new Map<string, unknown>([
+    ['sessions', SessionStore], ['session-projections', SessionProjectionRegistry], ['system-prompt', SystemPrompt],
+    ['llm', LlmRuntime], ['tools', ToolRuntime], ['native-executor', NativeToolExecutor], ['fs', LocalFileSystem], ['subprocess', LocalSubprocess],
+    ['working-directory', WorkingDirectory], ['agents', AgentRegistry], ['agent-loop', AgentLoop], ['rocq', ToolRocq],
+  ])
+  const yaml = [...modules.keys()].map(name => `- name: cordis:${name}\n${name === 'rocq' ? `  config: ${JSON.stringify(config)}\n` : name === 'agent-loop' ? '  config: {agents: []}\n' : ''}`).join('')
+  const path = join(directory, 'cordis.yml')
+  await writeFile(path, yaml)
+  ctx.baseUrl = pathToFileURL(directory).href + '/'
+  await ctx.plugin(Loader)
+  ctx.loader.builtins.include = Include
+  for (const [name, plugin] of modules) ctx.loader.builtins[name] = plugin
+  await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(path).href } })
+  await ctx.loader.await()
+  const agent = await ctx.agentLoop.create(SessionId('rocq-loader'), {}, { cwd: directory })
+  const call = (args: unknown = { file: 'Subject.v', line: 3, column: 5 }, signal = new AbortController().signal) =>
+    executeToolFixture(ctx, { name: 'rocq_inspect', callId: ToolCallId('rocq-call'), arguments: args, signal, agent })
+  return { ctx, directory, argsFile, readyFile, call }
+}
+
+describe('rocq_inspect through real Loader composition', () => {
+  it('registers a model tool and returns compact text as both canonical value and model content', async () => {
+    const { ctx, directory, call, argsFile } = await mount()
+    expect('default' in ToolRocq).toBe(false)
+    expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_inspect')).toBe(true)
+    const result = await call()
+    expect(result.isError).toBe(false)
+    expect(typeof result.value).toBe('string')
+    expect(result.content).toEqual([{ type: 'text', text: result.value }])
+    expect(result.value).toContain('Executed: intros P HP.')
+    expect(result.value).toContain('+ Hypothesis HP : P')
+    expect(result.value).not.toMatch(/schemaVersion|sourceVersion|toolchain|"id"/)
+    const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
+    expect(argv).toEqual(expect.arrayContaining(['--file', join(directory, 'Subject.v'), '--line', '3', '--column', '5', '--changes', 'sentence']))
+    expect(ctx.tools.get('rocq_inspect')?.presentCall?.({ file: 'Subject.v', line: 3, column: 5 })).toMatchObject({ card: 'generic', kind: 'read', locations: [{ path: 'Subject.v', line: 3 }] })
+  })
+
+  it('rejects invalid positions and absent source files before starting the native process', async () => {
+    const { call, argsFile } = await mount()
+    const result = await call({ file: 'Subject.v', line: 0, column: 5 })
+    expect(result.isError).toBe(true)
+    await expect(readFile(argsFile)).rejects.toMatchObject({ code: 'ENOENT' })
+    const absent = await call({ file: 'Missing.v', line: 1, column: 1 })
+    expect(absent.isError).toBe(true)
+  })
+
+  it('contains malformed and truncated native output instead of showing raw JSON', async () => {
+    const garbage = await mount({ binaryArgs: [script, '--fixture-garbage'] })
+    const invalid = await garbage.call()
+    expect(invalid.isError).toBe(true)
+    expect(invalid.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_PROTOCOL' })
+    expect(invalid.content[0]?.type === 'text' ? invalid.content[0].text : undefined).toContain('invalid JSON/result fields')
+    const capped = await mount({ maxStdoutBytes: 20 })
+    const truncated = await capped.call()
+    expect(truncated.isError).toBe(true)
+    expect(truncated.content[0]?.type === 'text' ? truncated.content[0].text : undefined).toContain('exceeded 20 bytes')
+  })
+
+  it('refuses a success response from a failed process', async () => {
+    const { call } = await mount({ binaryArgs: [script, '--fixture-response', response, '--fixture-bad-exit'] })
+    const result = await call()
+    expect(result.isError).toBe(true)
+    expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('reported success but exited 3')
+  })
+
+  it('marks a failed proof query as a tool failure with a persisted error code', async () => {
+    const failure = fileURLToPath(new URL('./fixtures/failure-prefix.json', import.meta.url))
+    const { call } = await mount({ binaryArgs: [script, '--fixture-response', failure, '--fixture-bad-exit'] })
+    const result = await call({ file: 'Subject.v', line: 4, column: 4, changes: 'prefix' })
+    expect(result.isError).toBe(true)
+    expect(result.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_EXECUTION_FAILED' })
+    expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('Execution failed: exact 0.')
+    expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('State at the requested position is unavailable')
+  })
+
+  it('terminates and joins an active native process when the plugin unloads', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-rocq-ready-'))
+    try {
+      const ready = join(directory, 'ready')
+      const { ctx, call } = await mount({ binaryArgs: [script, '--fixture-hang', '--fixture-ready', ready] })
+      const pending = call()
+      let pid = 0
+      await expect.poll(async () => {
+        try { pid = Number(await readFile(ready, 'utf8')); return pid > 0 } catch (error: unknown) {
+          if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false
+          throw error
+        }
+      }).toBe(true)
+      const entry = [...ctx.loader.entries()].find(entry => entry.options.name === 'cordis:rocq')
+      if (!entry?.fiber) throw new Error('Rocq plugin entry is missing')
+      await entry.fiber.dispose()
+      expect((await pending).isError).toBe(true)
+      expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_inspect')).toBe(false)
+      expect(() => process.kill(pid, 0)).toThrow()
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces its own deadline even without a timeout-policy plugin', async () => {
+    const { call } = await mount({ timeoutMs: 150, graceMs: 50, binaryArgs: [script, '--fixture-hang'] })
+    const result = await call()
+    expect(result.isError).toBe(true)
+    expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('exceeded 150 ms')
+  })
+
+  it('fails activation for missing executables and invalid bounds', async () => {
+    const missing = await mount({ binary: './MissingBinary' })
+    expect(missing.ctx.tools.get('rocq_inspect')).toBeUndefined()
+    const invalid = await mount({ maxEvents: 0 })
+    expect(invalid.ctx.tools.get('rocq_inspect')).toBeUndefined()
+  })
+
+  it.each([
+    { binary: ' ' }, { cwd: ' ' }, { opamCommand: ' ' }, { opamSwitch: ' ' },
+    { timeoutMs: 2_147_483_648 }, { graceMs: 2_147_483_648 }, { cwd: source }, { projectRoot: source },
+  ])('rejects unusable configuration before publishing the tool (%j)', async (config) => {
+    const { ctx } = await mount(config)
+    expect(ctx.tools.get('rocq_inspect')).toBeUndefined()
+  })
+
+  it('rejects agentless calls and empty file names', async () => {
+    const { ctx, call } = await mount()
+    const agentless = await executeToolFixture(ctx, { name: 'rocq_inspect', callId: ToolCallId('agentless'),
+      arguments: { file: 'Subject.v', line: 1, column: 1 }, signal: new AbortController().signal })
+    expect(agentless.isError).toBe(true)
+    expect(agentless.error?.message).toContain('requires a calling agent')
+    expect((await call({ file: ' ', line: 1, column: 1 })).isError).toBe(true)
+  })
+
+  it('wraps the exact native argv in the selected opam switch', async () => {
+    const { ctx, call } = await mount({ opamSwitch: 'selected-switch', opamCommand: process.execPath })
+    const spawn = ctx.subprocess.spawn.bind(ctx.subprocess)
+    const wrapped = vi.spyOn(ctx.subprocess, 'spawn').mockImplementationOnce((spec) => {
+      expect(spec.argv.slice(0, 5)).toEqual([process.execPath, 'exec', '--switch=selected-switch', '--', process.execPath])
+      return spawn({ ...spec, argv: spec.argv.slice(4) })
+    })
+    try {
+      expect((await call()).isError).toBe(false)
+      expect(wrapped).toHaveBeenCalledOnce()
+    } finally {
+      wrapped.mockRestore()
+    }
+  })
+
+  it('accepts an explicit project root and forwards Coq mappings without shell expansion', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dsh-rocq-project-'))
+    try {
+      await mkdir(join(project, 'theories'))
+      const { call, argsFile } = await mount({ projectRoot: project, coqArgs: ['-Q', 'theories with spaces', 'Example'] })
+      expect((await call()).isError).toBe(false)
+      const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
+      expect(argv).toEqual(expect.arrayContaining(['--project-root', await realpath(project), '--', '-Q', 'theories with spaces', 'Example']))
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+  it.runIf(process.env.ROCQ_NATIVE_BINARY)('queries a real native backend in all history modes', async () => {
+    const { call } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
+      ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+    for (const changes of ['none', 'sentence', 'prefix']) {
+      const result = await call({ file: process.env.ROCQ_TEST_FILE ?? source,
+        line: Number(process.env.ROCQ_TEST_LINE ?? 3), column: Number(process.env.ROCQ_TEST_COLUMN ?? 5), changes })
+      expect(result.isError).toBe(false)
+      expect(typeof result.value).toBe('string')
+      expect(result.value).toContain('Proposition: ')
+      expect(result.value).toContain('Current state:')
+      expect(result.value).not.toMatch(/schemaVersion|toolchain|sourceVersion/)
+      if (changes !== 'none') {
+        expect(result.value).toContain('Initial state:')
+        expect(result.value).toContain('Executed: ')
+      }
+    }
+    const failureFile = fileURLToPath(new URL('../../../../ProofPlugin/ProofStateDiff/tests/fixtures/Failure.v', import.meta.url))
+    const failed = await call({ file: failureFile, line: 4, column: 4, changes: 'prefix' })
+    expect(failed.isError).toBe(true)
+    expect(failed.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_EXECUTION_FAILED' })
+  })
+
+})

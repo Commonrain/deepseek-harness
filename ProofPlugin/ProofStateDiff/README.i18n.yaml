@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write ProofPlugin/ProofStateDiff/README.md
+/:
+  en: 9e5bed2f16727677
+  zh: 14280b0007c8a58b
+/proofstatediff:
+  en: afb201ddadd34124
+  zh: 3d36fe471f1793d3
+/proofstatediff/summary:
+  en: e203c3ca5d57d8b0
+  zh: 9fd0e68a4f66ef79
+/proofstatediff/table-of-contents:
+  en: e52a8c5cb68deb17
+  zh: 6a53699309c72d2e
+/proofstatediff/build:
+  en: cd1c29b23feb973d
+  zh: fa7da28d2929256c
+/proofstatediff/query-a-file:
+  en: 1da25e32c92e56f5
+  zh: dcfe9b61a898b271
+/proofstatediff/project-dependencies:
+  en: f4c1ad7122cc03a5
+  zh: 4645c60b3797d1cf
+/proofstatediff/read-the-output:
+  en: c748f422a211b046
+  zh: ba5e1a200bd15944
+/proofstatediff/failures-and-limits:
+  en: 787fb0611728926b
+  zh: 16e0f82ce417f47e
+/proofstatediff/verification:
+  en: 7f0d632f074e9abf
+  zh: 6030fd019a0db83a
+/proofstatediff/implementation:
+  en: 8176987cf53fa123
+  zh: 9b8d730a71d25816

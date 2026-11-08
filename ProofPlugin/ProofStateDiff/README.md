@@ -1,0 +1,134 @@
+---
+description: "Build and run the native Coq/Rocq sentence inspector, read its JSON state and diff results, and verify project dependencies."
+---
+
+# ProofStateDiff
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`proof_state_diff` accepts a `.v` file and source position, executes through the selected sentence using [vendored VsRocq sources](../README.md), and returns its enclosing declaration and printable proof state. Optional output contains one sentence's changes or every sentence's changes from the beginning of the file. Each invocation starts a fresh process; it needs neither VSCode nor DSH.
+
+## Table of Contents
+
+- [Build](#build)
+- [Query a file](#query-a-file)
+- [Project dependencies](#project-dependencies)
+- [Read the output](#read-the-output)
+- [Failures and limits](#failures-and-limits)
+- [Verification](#verification)
+- [Implementation](#implementation)
+
+<a id="build"></a>
+## Build
+
+Run commands from the repository root. Build inside the target project's opam switch. Existing `coqstoq` provides Coq 8.18.0; existing `vsrocq-9` provides Rocq 9.1.0. Both builds and the common native tests have been exercised. Compatibility branches also cover 8.19, 8.20, 9.0, and 9.2, but these versions have not been tested here.
+
+```sh
+opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C ProofPlugin BUILD_DIR=_build/rocq91
+```
+
+The executables are `ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` and `ProofPlugin/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`. Keep builds for different switches sequential in one working tree: configuration files are shared, while build outputs are separate. The executable checks the active `OPAM_SWITCH_PREFIX` against the switch that built it and rejects a mismatch.
+
+Build prerequisites are Python 3, Make, OCaml, Dune ≥3.5, the matching `coq-core` or `rocq-runtime`, and the OCaml packages `base`, `lsp`, `sel`, `yojson`, `sexplib`, `uutf`, `ppx_import`, `ppx_optcomp`, `ppx_sexp_conv`, and `ppx_yojson_conv`. The two tested switches already contain these dependencies; the build does not install or upgrade packages.
+
+<a id="query-a-file"></a>
+## Query a file
+
+This fixture query returns the sentence `intros P HP.`, declaration `identity`, goal `P`, and hypotheses `P : Prop` and `HP : P`:
+
+```sh
+opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --file ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v \
+  --line 3 --column 5 --changes prefix --pretty
+```
+
+Lines and columns start at one; columns count Unicode scalar values, not bytes or UTF-16 code units. Returned byte offsets start at zero. Ranges are half-open. A position inside a sentence selects that sentence; a cursor exactly at its end also selects it. Other whitespace and standalone comments return `NO_SENTENCE`. Bullets and braces are sentences too.
+
+| `--changes` | Result |
+|---|---|
+| `none` (default) | Selected sentence, enclosing declaration, diagnostics, and state after execution |
+| `sentence` | Also include that sentence's delta against the preceding sentence's state |
+| `prefix` | Also include every delta from the beginning of the file through the selected sentence |
+
+<a id="project-dependencies"></a>
+## Project dependencies
+
+The program searches upward from the source directory for the nearest `_RocqProject` or `_CoqProject`, preferring `_RocqProject` at the same directory. Coq's project parser resolves its `-Q`, `-R`, and `-I` paths. `--project-file FILE` selects an explicit project file; `--no-project` disables discovery. `--project-root DIR` sets the working directory for explicit Coq arguments; otherwise the discovered project directory or source directory is used.
+
+This real CoqStoq query loads `Dblib.DblibTactics` through the repository's `_CoqProject` and returns the `intros.` sentence belonging to `lift_lift_reversed`:
+
+```sh
+opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
+  --line 285 --column 4 --changes sentence --pretty
+```
+
+CoqStoq also declares compile arguments in `coqstoq/predefined_projects.py`. For a repository without an applicable project file, pass the corresponding arguments after `--`. The following exercises explicit load paths:
+
+```sh
+opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
+  --line 285 --column 4 --changes sentence \
+  --no-project --project-root /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib \
+  -- -Q src Dblib
+```
+
+Installed switch dependencies are loaded at runtime by Coq/Rocq, including native plugins; they are not enumerated into this executable. The real-project tests execute a RegLang ssreflect proof using installed MathComp, load local Dblib modules, and load ExtLib. Required `.vo` files and native plugins must already be compiled for the selected toolchain. Adding an ordinary compatible proof library does not require rebuilding this executable; changing its Coq/Rocq or OCaml toolchain does.
+
+<a id="read-the-output"></a>
+## Read the output
+
+Except for `--help` and `--version`, stdout contains one JSON result; interpreter output goes to stderr. `--pretty` indents the same result. `schemaVersion` is `1`. `sourceVersion` is an MD5 content identifier for the input bytes, not a security digest.
+
+| Field | Meaning |
+|---|---|
+| `sentence` | One-based sentence index, complete text, and source range |
+| `declaration` | Enclosing declaration name, text, and range, or `null` |
+| `state` | Trusted state after the selected sentence, or `null` when unavailable |
+| `state.proof` | `null` outside a proof; otherwise four ordered goal lists |
+| `diagnostics` | The selected sentence's Rocq feedback and checking errors |
+| `completedThrough` | Last successfully executed sentence index |
+| `changes` | Optional ordered sentence records containing status, delta, and diagnostics |
+| `initialState` | State before the requested interval, included with sentence or prefix changes |
+| `project`, `toolchain` | Effective project arguments, build switch, and compiler versions |
+
+The four goal lists are `goals`, `unfocusedGoals`, `shelvedGoals`, and `givenUpGoals`. They can overlap. Hypotheses expose `names`, `type`, and optional definition `body`. An open proof with empty lists is different from `state.proof = null` after `Qed.`.
+
+A delta contains `proofOpened`, `proofClosed`, `added`, `removed`, `updated`, and `orderAfter`. Goals are deduplicated by id with explicit list memberships. Updates compare goal text, name, hypotheses, and memberships; `orderAfter` preserves every list's order. Compacted hypotheses are compared by individual name, type, and body. A changed goal id produces removal and addition; the delta does not infer ancestry or claim that disappearance means the goal was proved. Full after-states are read from VsRocq's cache, and before-states are the preceding after-states; they are not duplicated in every output record.
+
+<a id="failures-and-limits"></a>
+## Failures and limits
+
+The program stops on the first execution failure and returns `EXECUTION_FAILED` with the failed sentence and diagnostics. It does not export a recovery state as a successful after-state. Prefix output ends at that failure, whose delta is `null`; the requested state is unavailable. Parse errors before or at the target are reported separately; parse errors after the target do not invalidate earlier states. A later syntax error can still prevent parsing a construct that encloses the target.
+
+Exit codes are `0` for success, `2` for invalid input/project/state queries, `3` for a failed execution prefix, `124` for timeout, and `130` for cancellation. Other Rocq failures return `1`; a direct upstream termination preserves its exit code and emits `ROCQ_TERMINATED`, with details on stderr. `--timeout SECONDS` defaults to 60 and covers source loading, initialization, parsing, execution, and snapshot formatting. The Unix timer interrupts OCaml execution; native code that does not respond to interrupts still needs caller-owned process termination. `--max-events N` defaults to 1000000 per parsing/execution operation.
+
+The process parses the document and executes only through the target. Proof delegation is disabled so sentence states remain local; the `par:` tactic selector is rejected because this one-shot tool does not manage tactic workers. Snapshots expose printed goals and local hypotheses, not the complete global environment, proof terms, or evar graph. There is no persistent server, incremental edit protocol, DSH registration, or cross-version binary compatibility in this CLI.
+
+<a id="verification"></a>
+## Verification
+
+Run the pure diff cases and CLI execution tests in either switch:
+
+```sh
+opam exec --switch=coqstoq -- make -C ProofPlugin test BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C ProofPlugin test BUILD_DIR=_build/rocq91
+```
+
+Run the additional real CoqStoq checks in its matching switch:
+
+```sh
+opam exec --switch=coqstoq -- python3 ProofPlugin/ProofStateDiff/tests/test_cli.py \
+  --binary ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --coqstoq-root /data2/zjy/Research/CoqStoq/CoqStoq
+```
+
+The CLI tests reconstruct the final state from prefix deltas, compare owner-local expected output, and exercise error stopping, proof closure, shelving, bullets, Unicode/CRLF positions, project options, environment mismatch, and deadlines. The optional CoqStoq check also verifies that the queried source bytes remain unchanged.
+
+<a id="implementation"></a>
+## Implementation
+
+[CLI entry](proof_state_diff.ml), [inspection](inspect.ml), [snapshot export](snapshot.ml), and [diff](diff.ml) form this tool. [Shared runtime](../ocaml/runtime/) owns project initialization and VsRocq event driving. [Pinned upstream metadata](../ocaml/upstream/vsrocq/UPSTREAM.json) records the MIT sources, upstream and local checksums, whitespace normalization, and the disabled language-server startup log files. CLI feedback and diagnostics remain available. Python is used for build configuration and tests only; the executable itself is OCaml.

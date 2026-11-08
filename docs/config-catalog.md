@@ -4330,6 +4330,45 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-rocq -->
+<a id="deepseek-aidsh-tool-rocq"></a>
+
+## `@deepseek-ai/dsh-tool-rocq`
+
+- `inject`: `tools` · `subprocess` · `fs` · `workingDirectory`
+- `source`: [`packages/experimental/tool-rocq/src/index.ts:20`](../packages/experimental/tool-rocq/src/index.ts)
+
+```ts config-catalog
+/** Native toolchain selection and explicit acquisition/execution budgets. */
+export interface Config {
+  /** Native executable path in the subprocess execution world. */
+  binary: string
+  /** Working directory for process launch and relative binary arguments. */
+  cwd: string
+  /** Fixed arguments before the native query flags; normally empty. */
+  binaryArgs?: string[]
+  /** Target opam switch; omit to run an already configured environment directly. */
+  opamSwitch?: string
+  /** opam executable when a switch is selected. */
+  opamCommand?: string
+  /** Explicit native project root; omit for project-file discovery. */
+  projectRoot?: string
+  /** Extra Coq arguments, such as absolute -Q/-R mappings. */
+  coqArgs?: string[]
+  /** Complete query deadline, including opam startup (default 60000 ms). */
+  timeoutMs?: number
+  /** Termination grace before provider escalation (default 2000 ms). */
+  graceMs?: number
+  /** Native parser/executor event budget (default 1000000). */
+  maxEvents?: number
+  /** Native stdout collection bound (default 16000000 bytes). */
+  maxStdoutBytes?: number
+  /** Native stderr diagnostic tail (default 64000 bytes). */
+  maxStderrBytes?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-rocq -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-session-query -->
 <a id="deepseek-aidsh-tool-session-query"></a>
 

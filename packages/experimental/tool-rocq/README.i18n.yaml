@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-rocq/README.md
+/:
+  en: e33cda70187b05ff
+  zh: 3ebaa3f803e7ddd4
+/deepseek-ai-dsh-tool-rocq:
+  en: f697e2ae0edbb6a5
+  zh: a22385c8ca295a50
+/deepseek-ai-dsh-tool-rocq/summary:
+  en: 5a35db0d28fb0940
+  zh: 1118c59a299ad2c8
+/deepseek-ai-dsh-tool-rocq/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/deepseek-ai-dsh-tool-rocq/use-this-package:
+  en: 6d1635cacdd0724b
+  zh: d3b73fde5938d3bc
+/deepseek-ai-dsh-tool-rocq/understand-the-implementation:
+  en: 2dd8600b25206d44
+  zh: 4c12514c76ae5bf6
+/deepseek-ai-dsh-tool-rocq/further-exploration:
+  en: 646122d7bf3a4f8b
+  zh: 21b52a7e03c2a9ec
+/deepseek-ai-dsh-tool-rocq/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect:
+  en: cf4ecc9da6baec17
+  zh: cf4ecc9da6baec17
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect/what-the-model-sees:
+  en: e0cb64ff8b9cad92
+  zh: 383d3c3c683f3d03
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect/token-effect:
+  en: 0aec191581e4860f
+  zh: 2b3c4d6921ffef54
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect/kv-cache-effect:
+  en: 7cbad16436416f8f
+  zh: ba075c4fe6b51fde
+/deepseek-ai-dsh-tool-rocq/known-limitations-and-deferred-work:
+  en: 1fa795f4e0ffa03d
+  zh: 804f78cd3b6faa97
+/deepseek-ai-dsh-tool-rocq/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bd8a8936229e035e

@@ -1,0 +1,102 @@
+---
+description: "从 DSH 查询配置好的 Coq/Rocq prover，读取简洁的逐句证明状态变化。"
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-tool-rocq
+
+[English](README.md) | 中文
+
+## 概述
+
+让模型按文件、行、列查询 Coq/Rocq sentence。以简洁文本读取所属命题、初始状态、语句变化和当前状态。查询在配置的环境中运行单独构建的 ProofStateDiff 可执行文件，可包含整个文件前缀；依赖必须已在对应环境中编译。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+按照 [Rocq 工具指南](../../../docs/user/guide/rocq.zh.md)构建原生后端和 DSH，再加载示例 overlay。本插件显式启用后提供 `rocq_inspect`，不安装或编译 Coq 依赖。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `binary` | 必填 | filesystem/subprocess 执行环境中的可执行文件 |
+| `cwd` | 必填 | 启动目录及配置中相对路径的基准 |
+| `opamSwitch` | 省略 | 传给 `opam exec` 的 switch；省略时直接启动程序 |
+| `projectRoot` | 省略 | 覆盖原生工程发现所采用的工作目录 |
+| `coqArgs` | `[]` | `--` 后传入的显式 Coq 参数 |
+
+[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-rocq)维护全部字段及采集和超时预算。`binaryArgs` 通常保持为空；`opamCommand` 默认为 `opam`。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现内部细节——点击展开</summary>
+
+原生进程负责分句、检查和打印快照。工具验证有大小限制的 JSON 响应，并重建相邻状态供纯函数格式化报告。仅显示一个目标时，可跨 evar id 的变化比较状态，但不宣称目标间存在派生关系。前缀中无变化的证明状态会折叠并注明数量，警告和错误保持可见。工具以报告字符串作为规范返回值，因此 Native 和 PTC 调用方均收到简洁文本。原始 prover JSON 仅在执行期间使用。
+
+每次调用拥有独立管理的进程范围、超时和取消。插件卸载时取消活动调用，等待进程清理；超时或响应不一致时，不会把当前状态标记为可信。[进程管理](src/process.ts)、[原生响应验证](src/protocol.ts)和[报告格式化](src/render.ts)维护具体实现。Host 使用带输入文件位置的通用读取卡片；Web 使用已有的通用工具渲染。
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [构建和使用模型工具](../../../docs/user/guide/rocq.zh.md)。
+- [原生后端及兼容性](../../../ProofPlugin/ProofStateDiff/README.zh.md)。
+- [工具开发与结果投影](../../../docs/cookbook/adding-a-tool.zh.md)。
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+### rocq_inspect
+
+#### 模型看到的内容
+
+`rocq_inspect` 接受 `file`、从一开始的 `line` 和按 Unicode 标量计数的 `column`，以及可选的 `changes: none | sentence | prefix`，默认为 `sentence`。报告以英文标签和消息显示命题、初始状态、执行语句及其可观察变化和当前状态。源码文本和证明器诊断保持原文。前缀中的无变化步骤会计数并折叠。失败报告指出失败语句，并说明请求的状态何时不可用。失败查询设置 `isError: true`；Session 日志通过带 `ROCQ_` 前缀的错误码保留失败类别。后端 JSON、goal id、字节偏移和工具链元数据不进入报告。
+
+#### Token 影响
+
+插件加载期间，一份工具 schema 加入请求组装。报告包含请求的证明文本，而不是原生 JSON 外层字段；`prefix` 仍可能较长，受配置的 DSH 输出策略限制。
+
+#### KV Cache 影响
+
+注册不变时，schema 保持稳定。报告追加到工具历史；可见工具集合变化时，请求中的工具定义前缀也会变化。
+
+## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+后端和部署配置决定可用的证明环境。
+
+- 一个插件实例选择一个后端环境；更换 switch 需要匹配的原生构建和配置。
+- 进程单次运行，不提供常驻 prover 或编辑器增量同步。
+- 快照包含打印后的目标和局部假设，不暴露完整全局环境，也不推断不同 goal id 间的关系。
+- 原生命令行拒绝 `par:`，并要求兼容的预编译库；它与 DSH 分别构建。
+- 不提供专用 Web 证明卡片；报告使用已有的通用工具结果。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作背景——点击展开</summary>
+
+无。
+
+</details>

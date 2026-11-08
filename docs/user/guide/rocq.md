@@ -1,0 +1,45 @@
+# Inspect Coq/Rocq proofs from DSH
+
+English | [中文](rocq.zh.md)
+
+This guide enables the experimental `rocq_inspect` model tool in a source checkout. You need the target project's Coq/Rocq environment and precompiled libraries. The native backend is separate from the DSH build.
+
+## Build
+
+Run from the deepseek-harness repository root. The `coqstoq` example uses this machine's existing Coq 8.18 switch:
+
+```sh
+pnpm install
+opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
+pnpm run build
+```
+
+The [native backend instructions](../../../ProofPlugin/ProofStateDiff/README.md) cover other switches and versions. DSH's build compiles the TypeScript adapter; it does not rebuild the OCaml executable. Rebuild the native executable after changing its source, including the single-sentence `initialState` output used by this adapter.
+
+## Start DSH with the tool
+
+The [example overlay](../../../apps/cli/config/examples/rocq/cordis.yml) selects the native binary built above and runs it through `opam exec --switch=coqstoq`. Its paths use the launch directory, so keep the repository root as your current directory.
+
+```sh
+DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js web --patch apps/cli/config/examples/rocq/cordis.yml --no-open --port 0
+```
+
+The command selects the official DeepSeek Messages endpoint for this process; it also overrides a preexisting `DEEPSEEK_BASE_URL` pointing to a Chat Completions path. For another provider, use your configured endpoint instead. Open the address printed by DSH, configure a model if needed, and start a conversation. Ask it:
+
+```text
+Use rocq_inspect on /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v at line 285, column 4 with changes sentence. Tell me the proposition and the proof-state changes.
+```
+
+The selected sentence is `intros.` in `lift_lift_reversed`. The tool returns a compact initial state, executed sentence and diff, and current state. It does not send the native JSON envelope to the model. Native tools and PTC calls receive the same report string.
+
+For a one-shot model call, use the same overlay with the headless profile:
+
+```sh
+DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js headless --patch apps/cli/config/examples/rocq/cordis.yml "Use rocq_inspect exactly once on ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v at line 3 column 5 with changes sentence. Report the proposition and the added hypotheses."
+```
+
+## Choose the amount of history
+
+The model passes file, line, and column; lines and Unicode-scalar columns start at one. `changes` defaults to `sentence`, which includes the state before that sentence, its changes, and the current state. `prefix` includes changes from the beginning of the file through that sentence. `none` reports only the selected sentence and current state. In `prefix` mode, unchanged proof-state steps are folded with a count; single-sentence mode always displays the selected sentence. Warnings and errors remain visible.
+
+Each query uses the configured environment and reads the file currently on disk. `_RocqProject`/`_CoqProject` discovery and installed dependencies are handled by the native backend. Adjust `binary`, `opamSwitch`, and any `projectRoot`/`coqArgs` configuration together when selecting another environment. See the [adapter reference](../../../packages/experimental/tool-rocq/README.md) for bounds, cancellation, failures, and limitations.

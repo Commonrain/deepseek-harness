@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Coq/Rocq proof inspection",
+    "description": "Inspect sentences by file, line, and column and read concise proof-state changes."
+  }
+}

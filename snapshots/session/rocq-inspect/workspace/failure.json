@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "status": "error",
+  "sentence": {
+    "index": 4,
+    "text": "exact I.",
+    "range": {
+      "start": {
+        "line": 4,
+        "column": 3,
+        "byte": 45
+      },
+      "end": {
+        "line": 4,
+        "column": 11,
+        "byte": 53
+      }
+    }
+  },
+  "declaration": {
+    "name": "unfinished",
+    "text": "Lemma unfinished : True.",
+    "range": {
+      "start": {
+        "line": 1,
+        "column": 1,
+        "byte": 0
+      },
+      "end": {
+        "line": 1,
+        "column": 25,
+        "byte": 24
+      }
+    }
+  },
+  "state": null,
+  "initialState": {
+    "proof": null
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 1,
+        "text": "Lemma unfinished : True.",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 1,
+            "byte": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 25,
+            "byte": 24
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": true,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "True",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            1
+          ],
+          "unfocusedGoals": [
+            1
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 2,
+        "text": "Proof.",
+        "range": {
+          "start": {
+            "line": 2,
+            "column": 1,
+            "byte": 25
+          },
+          "end": {
+            "line": 2,
+            "column": 7,
+            "byte": 31
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            1
+          ],
+          "unfocusedGoals": [
+            1
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 3,
+        "text": "exact 0.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 3,
+            "byte": 34
+          },
+          "end": {
+            "line": 3,
+            "column": 11,
+            "byte": 42
+          }
+        }
+      },
+      "status": "error",
+      "delta": null,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "message": "The term \"0\" has type \"nat\" while it is expected to have type \"True\".",
+          "range": {
+            "start": {
+              "line": 3,
+              "column": 9,
+              "byte": 40
+            },
+            "end": {
+              "line": 3,
+              "column": 10,
+              "byte": 41
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "error": {
+    "code": "EXECUTION_FAILED",
+    "message": "The file prefix failed to execute; the requested state is unavailable.",
+    "details": {
+      "sentence": {
+        "index": 3,
+        "text": "exact 0.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 3,
+            "byte": 34
+          },
+          "end": {
+            "line": 3,
+            "column": 11,
+            "byte": 42
+          }
+        }
+      },
+      "diagnostics": [
+        {
+          "severity": "error",
+          "message": "The term \"0\" has type \"nat\" while it is expected to have type \"True\".",
+          "range": {
+            "start": {
+              "line": 3,
+              "column": 9,
+              "byte": 40
+            },
+            "end": {
+              "line": 3,
+              "column": 10,
+              "byte": 41
+            }
+          }
+        }
+      ]
+    }
+  }
+}

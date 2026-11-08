@@ -1,0 +1,14 @@
+{
+  "sentence": "intros P HP.",
+  "declaration": "identity",
+  "goal": "P",
+  "hypotheses": [
+    {"names": ["P"], "type": "Prop", "body": null},
+    {"names": ["HP"], "type": "P", "body": null}
+  ],
+  "changes": [
+    {"sentence": "Lemma identity : forall P : Prop, P -> P.", "opened": true, "closed": false, "added": 1, "removed": 0},
+    {"sentence": "Proof.", "opened": false, "closed": false, "added": 0, "removed": 0},
+    {"sentence": "intros P HP.", "opened": false, "closed": false, "added": 1, "removed": 1}
+  ]
+}

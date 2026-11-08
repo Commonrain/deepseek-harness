@@ -1,0 +1,9 @@
+_build/
+ocaml/runtime/dune
+ocaml/runtime/build_info.ml
+ocaml/upstream/vsrocq/dm/dune
+ocaml/upstream/vsrocq/dm/vsrocq_config.mlh
+ocaml/upstream/vsrocq/language/dune
+ocaml/upstream/vsrocq/protocol/dune
+ProofStateDiff/dune
+__pycache__/

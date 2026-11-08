@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Coq/Rocq-Beweisprüfung",
+    "description": "Sätze anhand von Datei, Zeile und Spalte prüfen und Änderungen des Beweiszustands kompakt anzeigen."
+  }
+}

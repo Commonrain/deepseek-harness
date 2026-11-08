@@ -1,0 +1,7 @@
+- insert:
+    - id: tool-rocq
+      name: ../../../packages/experimental/tool-rocq/lib/index.js
+      config:
+        binary: !!js process.execPath
+        cwd: !!js process.cwd()
+        binaryArgs: ['./response.mjs', '--fixture-response', './response.json', '--fixture-failure', './failure.json']

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for rocq.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/guide/rocq.md
+/inspect-coq-rocq-proofs-from-dsh:
+  en: ef81a05feb97c112
+  zh: ed38724dc96a14b5
+/inspect-coq-rocq-proofs-from-dsh/build:
+  en: 02ac34503b1a1be9
+  zh: c8f09ce588a94ec8
+/inspect-coq-rocq-proofs-from-dsh/start-dsh-with-the-tool:
+  en: 12f5963091880251
+  zh: e2ba1ff7ef2c9025
+/inspect-coq-rocq-proofs-from-dsh/choose-the-amount-of-history:
+  en: f028061962969f4b
+  zh: e0598797ad08a62f

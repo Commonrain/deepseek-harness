@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "status": "ok",
+  "sentence": {
+    "index": 5,
+    "text": "Qed.",
+    "range": {
+      "start": {
+        "line": 5,
+        "column": 1,
+        "byte": 76
+      },
+      "end": {
+        "line": 5,
+        "column": 5,
+        "byte": 80
+      }
+    }
+  },
+  "declaration": {
+    "name": "identity",
+    "text": "Lemma identity : forall P : Prop, P -> P.",
+    "range": {
+      "start": {
+        "line": 1,
+        "column": 1,
+        "byte": 0
+      },
+      "end": {
+        "line": 1,
+        "column": 42,
+        "byte": 41
+      }
+    }
+  },
+  "state": {
+    "proof": null
+  },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "message": "identity is defined",
+      "range": null
+    }
+  ],
+  "initialState": {
+    "proof": null
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 1,
+        "text": "Lemma identity : forall P : Prop, P -> P.",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 1,
+            "byte": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 42,
+            "byte": 41
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": true,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P : Prop, P -> P",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            1
+          ],
+          "unfocusedGoals": [
+            1
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 2,
+        "text": "Proof.",
+        "range": {
+          "start": {
+            "line": 2,
+            "column": 1,
+            "byte": 42
+          },
+          "end": {
+            "line": 2,
+            "column": 7,
+            "byte": 48
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            1
+          ],
+          "unfocusedGoals": [
+            1
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 3,
+        "text": "intros P HP.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 3,
+            "byte": 51
+          },
+          "end": {
+            "line": 3,
+            "column": 15,
+            "byte": 63
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P : Prop, P -> P",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            3
+          ],
+          "unfocusedGoals": [
+            3
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 4,
+        "text": "exact HP.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 3,
+            "byte": 66
+          },
+          "end": {
+            "line": 4,
+            "column": 12,
+            "byte": 75
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [],
+          "unfocusedGoals": [],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 5,
+        "text": "Qed.",
+        "range": {
+          "start": {
+            "line": 5,
+            "column": 1,
+            "byte": 76
+          },
+          "end": {
+            "line": 5,
+            "column": 5,
+            "byte": 80
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": true,
+        "added": [],
+        "removed": [],
+        "updated": [],
+        "orderAfter": null
+      },
+      "diagnostics": [
+        {
+          "severity": "info",
+          "message": "identity is defined",
+          "range": null
+        }
+      ]
+    }
+  ]
+}

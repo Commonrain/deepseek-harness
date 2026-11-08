@@ -1,0 +1,25 @@
+- id: llm-deepseek
+  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+  disabled: true
+
+- insert:
+    - id: tool-rocq
+      name: ../../../packages/experimental/tool-rocq/lib/index.js
+      config:
+        binary: !!js process.execPath
+        cwd: !!js process.cwd()
+        binaryArgs: ['./response.mjs', '--fixture-response', './response.json', '--fixture-failure', './failure.json']
+
+- insert:
+    - id: llm-replay
+      name: '@deepseek-ai/dsh-llm-replay'
+      config:
+        providers:
+          - id: deepseek-official
+            name: DeepSeek
+            models:
+              - id: deepseek-v4-flash
+              - id: deepseek-v4-pro
+
+- id: plugin-package-inventory-deepseek
+  disabled: true

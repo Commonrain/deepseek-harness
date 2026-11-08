@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Inspeção de provas Coq/Rocq",
+    "description": "Localize sentenças por arquivo, linha e coluna e consulte mudanças concisas no estado da prova."
+  }
+}

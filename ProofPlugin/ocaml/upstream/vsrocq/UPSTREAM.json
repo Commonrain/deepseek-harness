@@ -1,0 +1,191 @@
+{
+  "repository": "https://github.com/rocq-prover/vsrocq",
+  "revision": "ad304624a573e366c3b45c1fd26269a4fc17a9de",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "dm/checkingManager.ml",
+      "sha256": "7999c27f3cab0b3f205597e3bff40719a7d241c30c10764bba6884efdcdee627",
+      "upstreamSha256": "7999c27f3cab0b3f205597e3bff40719a7d241c30c10764bba6884efdcdee627"
+    },
+    {
+      "path": "dm/checkingManager.mli",
+      "sha256": "7f4834d8d2c1ec5a6faf0321c45bff5472cc077e4e3ff06f42ffe6878c16902b",
+      "upstreamSha256": "7f4834d8d2c1ec5a6faf0321c45bff5472cc077e4e3ff06f42ffe6878c16902b"
+    },
+    {
+      "path": "dm/completionItems.ml",
+      "sha256": "4dcd1196f5c630958d5460911a38b5259ead9649349ab480418d49605641008f",
+      "upstreamSha256": "d67ae8ee91e584b75add30e80eae482f929058f12fbcc49396faf4281681c46a"
+    },
+    {
+      "path": "dm/completionSuggester.ml",
+      "sha256": "d33afccfda6369695a11e8c38e79a8849ff1ca1eb9be5137a70a5885c28fe183",
+      "upstreamSha256": "01c0af7926f247b037a763da2c54149b956e4183fb5ee4e1d63ee76b557f6b1c"
+    },
+    {
+      "path": "dm/completionSuggester.mli",
+      "sha256": "f04e35fb8b25efeaab99851f04771229f6c2ebe417bb6e7ce33615def15f93c9",
+      "upstreamSha256": "e70e94e387ab9d31c35770c86e0a310b172587b12ad4a5f8e53dd4dc5456d110"
+    },
+    {
+      "path": "dm/delegationManager.ml",
+      "sha256": "19a02961a6aae61d94a45f5161c739dc851fad7ec92141ad997ca29dfd3afcc5",
+      "upstreamSha256": "f593cbf0d45d77dff0b585fbbd7f5f90d407f806c5da2220f3bf55ace4c5f725"
+    },
+    {
+      "path": "dm/delegationManager.mli",
+      "sha256": "7b18212a334d0d5fdf1cba29593346d7b9018988d3effbe143e651843147a1b1",
+      "upstreamSha256": "d2ad67aef82c3ac04b52791e93b99bff6f03bc331b88c6dc8088ac6fa3861cca"
+    },
+    {
+      "path": "dm/document.ml",
+      "sha256": "65d1e9728fe5c23312fa45019fa7ca43b9e56dbda73d6edb664f3119ff49f12a",
+      "upstreamSha256": "dab16275a89d6088a6db62b236936576b4c8581e5c4fdbbfa975ab779ae4904e"
+    },
+    {
+      "path": "dm/document.mli",
+      "sha256": "aa22ba0a06e72951ce2221995e106908841abf565ff295dbb976e56bbd05b11f",
+      "upstreamSha256": "5b4549ced7c7b6941365102cae46375690032ab5ccf7f0323715a900b7cf9455"
+    },
+    {
+      "path": "dm/documentManager.ml",
+      "sha256": "5faf29aacf70c8757d24f556fc5e8cdc59d6aeb9e1a6a603dbfc351c1da6c187",
+      "upstreamSha256": "7e791744df75f2e76611c90df8637289874b586e928ea062087b68dd912d2b22"
+    },
+    {
+      "path": "dm/documentManager.mli",
+      "sha256": "0012fb7ff35492038dd4d126331d0f1cd5af41ea8f16febdb20eda2919439085",
+      "upstreamSha256": "d525f6e431d684c10159d6e19e5a9dbd4f0ac1d4d40bf38d2bad7e997f339380"
+    },
+    {
+      "path": "dm/executionManager.ml",
+      "sha256": "efd0cc0b106403cbc70c6ed3486e3f69e18b5d69d2235460d3a0b62c708f941a",
+      "upstreamSha256": "22cb61108e508b60bb5197f9f1d6c3a850c93997990663a64fd3b01e56748597"
+    },
+    {
+      "path": "dm/executionManager.mli",
+      "sha256": "e0df667199af6eeeb05877a2228f281dc61b7ab37e4d1951322ab005ad51e657",
+      "upstreamSha256": "e0df667199af6eeeb05877a2228f281dc61b7ab37e4d1951322ab005ad51e657"
+    },
+    {
+      "path": "dm/log.ml",
+      "sha256": "58edc55ace3c1b94ab20dbdbea7f9059158ef7a1faab42a8e35d36fa470b71da",
+      "upstreamSha256": "82c53ac7f22f0a31e47fb9977fb32b426f06e4f3e10d2069aeb1a98821d32ce5"
+    },
+    {
+      "path": "dm/log.mli",
+      "sha256": "998b1c9d66baa9838e6404b027df2e5921ba8b9270470dbf0c448397ab47879a",
+      "upstreamSha256": "998b1c9d66baa9838e6404b027df2e5921ba8b9270470dbf0c448397ab47879a"
+    },
+    {
+      "path": "dm/parTactic.ml",
+      "sha256": "9adc3dcbcdffa309140de3e25f74e8b664bcb441018504cdd9522c4feec34fcd",
+      "upstreamSha256": "d22a5d612730d4b1d6c20cbea640f83634702c87c662b4aba438b31f01fbda61"
+    },
+    {
+      "path": "dm/parTactic.mli",
+      "sha256": "c1e07a29255aa9f62bd8e016860858857898c767c50eb61a156288b6dca23126",
+      "upstreamSha256": "c1e07a29255aa9f62bd8e016860858857898c767c50eb61a156288b6dca23126"
+    },
+    {
+      "path": "dm/priorityManager.ml",
+      "sha256": "7d1d82bc9a55217f3a82fef614d9a3e1980dd44878a91fd47726d263297c8277",
+      "upstreamSha256": "2ac9861757be7111eebe267b86cef5a262f6d9cf4f2b9aee4a72a3d952fbe971"
+    },
+    {
+      "path": "dm/rawDocument.ml",
+      "sha256": "e64b4f49216eb383782eea6c13ee57969d6c35195cd7eabbbf5af900e05b1dfd",
+      "upstreamSha256": "e64b4f49216eb383782eea6c13ee57969d6c35195cd7eabbbf5af900e05b1dfd"
+    },
+    {
+      "path": "dm/rawDocument.mli",
+      "sha256": "ecd2ce51231f3f50e232304d57d61a364064c2175942411bb05725683dcca510",
+      "upstreamSha256": "ecd2ce51231f3f50e232304d57d61a364064c2175942411bb05725683dcca510"
+    },
+    {
+      "path": "dm/scheduler.ml",
+      "sha256": "54158902b5ab188591a5bd131164239784719e1364a6eeff4aa394282a843795",
+      "upstreamSha256": "d4f33061ee9c6c905dbee6a8a846a333ef1708f0fa653805d5ad5220f31b0fa6"
+    },
+    {
+      "path": "dm/scheduler.mli",
+      "sha256": "7a460203b64c7d47bdb1492eb9b5a89dc165e457a5ee56d429507bae43a7ce1c",
+      "upstreamSha256": "7a460203b64c7d47bdb1492eb9b5a89dc165e457a5ee56d429507bae43a7ce1c"
+    },
+    {
+      "path": "dm/searchQuery.ml",
+      "sha256": "aa9b7919c174f3a65f7f7675f67cf7f836f1c0bda0b9d894d32be5accdf8ddbb",
+      "upstreamSha256": "1c18b449c864a5bfa8e22c0e2b5fd0c09bd9fc87f097e656c71d67c63f3e2753"
+    },
+    {
+      "path": "dm/searchQuery.mli",
+      "sha256": "fa5b4b0548c7f2c96c9e84a37915e5870f1c3570aabaa0495c184ffe23174929",
+      "upstreamSha256": "fa5b4b0548c7f2c96c9e84a37915e5870f1c3570aabaa0495c184ffe23174929"
+    },
+    {
+      "path": "dm/types.ml",
+      "sha256": "11a5b2d825e0bc5fac50590274790382c8da46dc2a42e4386fffacb69be5d09d",
+      "upstreamSha256": "5924a4cf0c79aa23cefa2edecc6231fb26111b9fd359a7fe4e21210546544912"
+    },
+    {
+      "path": "dm/utilities.ml",
+      "sha256": "01aa28d42ad62c7dd7e7ebb6a6397f06f5d7583e021bdff2c6afbde6f172b99d",
+      "upstreamSha256": "01aa28d42ad62c7dd7e7ebb6a6397f06f5d7583e021bdff2c6afbde6f172b99d"
+    },
+    {
+      "path": "protocol/extProtocol.ml",
+      "sha256": "db51816b6678cdf40558c54ba9937dcc7427ec7eac4f9f2382328bb7f27c91d6",
+      "upstreamSha256": "fa6435d604a8eeb2a8fdc8431d4df09b436753d8af36e2f0343a22afa0e01cc3"
+    },
+    {
+      "path": "protocol/lspWrapper.ml",
+      "sha256": "b161166432072d11d1343807d386457d5b1174f3b823ecdd09d08a9f78e7a81b",
+      "upstreamSha256": "31c89986b588acfb1b6fd10c6ad8f17441286669d75b2e276d9e4087ac3a5770"
+    },
+    {
+      "path": "protocol/ppProofState.ml",
+      "sha256": "830b064712ab1544ba5c88d9a65b646853c5beef6e3d30afddce11b93c8cf420",
+      "upstreamSha256": "2dcdea8ae0132033b696c830af6d3b435029e89c641d8635902a76ec4e275632"
+    },
+    {
+      "path": "protocol/printing.ml",
+      "sha256": "25c1dea3df17d2ea3ea86ea2f5502ce7b419b8b923878c94144fa6a16145b19f",
+      "upstreamSha256": "9087cd9f38da97ead8d807b35d0b593b756161030c312bdc61755b6bdb15abc7"
+    },
+    {
+      "path": "protocol/printing.mli",
+      "sha256": "cff07da004db98a9429fd3e6d3716c3b9fe6aea4f4f8262e314365a49e29a90c",
+      "upstreamSha256": "cff07da004db98a9429fd3e6d3716c3b9fe6aea4f4f8262e314365a49e29a90c"
+    },
+    {
+      "path": "protocol/proofState.ml",
+      "sha256": "a5f37c94b7ef390ad71d3a344968fb78a36f6ebd08818ddf617341a09f11c88c",
+      "upstreamSha256": "a5f37c94b7ef390ad71d3a344968fb78a36f6ebd08818ddf617341a09f11c88c"
+    },
+    {
+      "path": "protocol/proofState.mli",
+      "sha256": "7d8e0e5ff434467f41629c27b05e2b96c970be2fc54d2acf0bf3ad585e938c90",
+      "upstreamSha256": "c3f92716afe424f4eeae0c721a5825b7bcb239f29f8fcafca7bb6c6c7bf3778e"
+    },
+    {
+      "path": "protocol/settings.ml",
+      "sha256": "dfdb57996978614c902ffa704d4daee56d1a2061d19d9af0ac7f250e340d9b12",
+      "upstreamSha256": "71e43c48788a5b13e5d22befff34f52640a4c627fbdf0aef928bc360078dd7db"
+    },
+    {
+      "path": "language/hover.ml",
+      "sha256": "451c2dfedb79518ea559082cc5527f83d1b2e2fb77b3c92294ee2b90c48a676c",
+      "upstreamSha256": "451c2dfedb79518ea559082cc5527f83d1b2e2fb77b3c92294ee2b90c48a676c"
+    },
+    {
+      "path": "language/hover.mli",
+      "sha256": "553e85adc25cbdb3ceb4959af92061951f572795eacb56f5f7eae6104d4e373b",
+      "upstreamSha256": "7b5792e9e6071171bd8d8c4ef37a1b8907668b8aedcbdee6fb1bec5904e8faf3"
+    }
+  ],
+  "localModifications": [
+    "Remove trailing whitespace and normalize the final newline.",
+    "Disable language-server startup log files for standalone proof tools; retain existing CLI feedback and diagnostics."
+  ]
+}

@@ -1,0 +1,115 @@
+/** Model-visible proof reports from real native response fixtures. */
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { parseResponse } from '../src/protocol.ts'
+import { diagnosticText, renderResponse } from '../src/render.ts'
+
+const fixture = (name: string) => parseResponse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'))
+
+describe('compact Rocq proof reports', () => {
+  it('shows only the initial state, executed sentence, observed changes and current state', () => {
+    const result = renderResponse(fixture('identity-sentence'), 'sentence')
+    expect(result).toMatchInlineSnapshot(`
+      "Proposition: Lemma identity : forall P : Prop, P -> P.
+
+      Initial state:
+      ⊢ forall P : Prop, P -> P
+
+      Executed: intros P HP.
+      + Hypothesis P : Prop
+      + Hypothesis HP : P
+      - Goal: forall P : Prop, P -> P
+      + Goal: P
+
+      Current state:
+      P : Prop
+      HP : P
+      ⊢ P"
+    `)
+    expect(result).not.toMatch(/schemaVersion|sourceVersion|toolchain|unfocusedGoals|"id"|byte/)
+  })
+
+  it('folds unchanged sentences and deduplicates unfocused copies of active goals', () => {
+    const result = renderResponse(fixture('identity-prefix'), 'prefix')
+    expect(result).toContain('Initial state:\nNo active proof.')
+    expect(result).toContain('Executed: Lemma identity : forall P : Prop, P -> P.')
+    expect(result).toContain('Omitted 1 sentence(s) with unchanged proof state.')
+    expect(result).not.toContain('Executed: Proof.')
+    expect(result.match(/⊢ P/g)).toHaveLength(1)
+  })
+
+  it('distinguishes closing a proof from merely removing its last goal', () => {
+    const result = renderResponse(fixture('identity-closed'), 'prefix')
+    expect(result).toContain('Executed: exact HP.\n- Goal P')
+    expect(result).toContain('Executed: Qed.\nProof closed.')
+    expect(result).toContain('Current state:\nNo active proof.')
+    expect(result).not.toContain('identity is defined')
+  })
+
+  it('shows the selected sentence even when it leaves the proof state unchanged', () => {
+    const good = fixture('identity-prefix')
+    if (good.status !== 'ok' || !good.changes) throw new Error('Expected prefix fixture')
+    const opening = good.changes[0]
+    const unchanged = good.changes[1]
+    if (!opening || opening.status !== 'ok' || !unchanged) throw new Error('Expected opening and Proof sentences')
+    const state = { proof: { goals: opening.delta.added.filter(goal => goal.locations.includes('goals')),
+      unfocusedGoals: opening.delta.added.filter(goal => goal.locations.includes('unfocusedGoals')),
+      shelvedGoals: [], givenUpGoals: [] } }
+    const response = parseResponse(JSON.stringify({ ...good, initialState: state, state, changes: [unchanged] }))
+    const result = renderResponse(response, 'sentence')
+    expect(result).toContain('Executed: Proof.\nProof state unchanged.')
+    expect(result).not.toContain('Omitted')
+  })
+
+  it('uses the current state alone when changes are not requested', () => {
+    const result = renderResponse(fixture('identity-sentence'), 'none')
+    expect(result).toContain('Sentence: intros P HP.')
+    expect(result).not.toContain('Initial state:')
+    expect(result).not.toContain('+ Hypothesis')
+    expect(result).toContain('Current state:\nP : Prop\nHP : P\n⊢ P')
+  })
+
+  it('keeps the failing sentence and explanation while refusing an untrusted current state', () => {
+    const good = fixture('identity-prefix')
+    if (good.status !== 'ok') throw new Error('Expected success fixture')
+    const error = { severity: 'error', message: 'The term 0 has type nat; expected P.\nRaised at fixture.ml:1\nCalled from internal' }
+    const failure = parseResponse(JSON.stringify({ ...good, status: 'error', state: null,
+      diagnostics: [error], changes: [...good.changes ?? [], { sentence: { index: 4, text: 'exact 0.', range: good.sentence.range }, status: 'error', delta: null, diagnostics: [error] }],
+      error: { code: 'EXECUTION_FAILED', message: 'The prefix failed.', details: { sentence: { ...good.sentence, text: 'exact 0.' }, diagnostics: [error] } },
+    }))
+    const result = renderResponse(failure, 'prefix')
+    expect(result).toContain('Execution failed: exact 0.')
+    expect(result.match(/The term 0/g)).toHaveLength(1)
+    expect(result).not.toMatch(/Raised at|Called from/)
+    expect(result).toContain('Current state: State at the requested position is unavailable')
+  })
+
+  it('rejects missing before-state data from an older native build', () => {
+    const good = fixture('identity-sentence')
+    const missing = parseResponse(JSON.stringify({ ...good, initialState: undefined }))
+    expect(() => renderResponse(missing, 'sentence')).toThrow(/Rebuild ProofStateDiff/)
+  })
+
+  it('rejects unsupported or malformed process responses', () => {
+    expect(() => parseResponse('not-json')).toThrow()
+    expect(() => parseResponse('{"schemaVersion":2,"status":"ok"}')).toThrow()
+  })
+
+  it('rejects a delta stream which disagrees with the final state', () => {
+    const good = fixture('identity-prefix')
+    if (good.status !== 'ok') throw new Error('Expected success fixture')
+    const mismatch = parseResponse(JSON.stringify({ ...good, state: { proof: null } }))
+    expect(() => renderResponse(mismatch, 'prefix')).toThrow(/does not reconstruct/)
+  })
+
+  it('retains warnings on unchanged sentences and strips OCaml frames only', () => {
+    const good = fixture('identity-prefix')
+    if (good.status !== 'ok' || !good.changes) throw new Error('Expected prefix fixture')
+    const changes = good.changes.map(record => record.sentence.text === 'Proof.'
+      ? { ...record, diagnostics: [{ severity: 'warning', message: 'Check this proof option.' }] } : record)
+    const result = renderResponse(parseResponse(JSON.stringify({ ...good, changes })), 'prefix')
+    expect(result).toContain('Executed: Proof.')
+    expect(result).toContain('Check this proof option.')
+    expect(diagnosticText('Line one\nLine two\nCalled from internal')).toBe('Line one\nLine two')
+  })
+})

@@ -1,0 +1,214 @@
+/** Compact model reports from validated native proof snapshots and deltas. */
+
+import type { RocqBackendResponse, RocqDelta, RocqGoal, RocqGoalId, RocqProofState } from './protocol.ts'
+
+type Group = keyof NonNullable<RocqProofState['proof']>
+type Entry = { goal: RocqGoal; locations: Group[] }
+const GROUPS = ['goals', 'unfocusedGoals', 'shelvedGoals', 'givenUpGoals'] as const
+const LABELS: Record<Group, string> = { goals: 'Active goal', unfocusedGoals: 'Unfocused goal', shelvedGoals: 'Shelved goal', givenUpGoals: 'Given-up goal' }
+
+/** History modes accepted by the model tool and native CLI. */
+export type RocqChanges = 'none' | 'sentence' | 'prefix'
+
+function expanded(goal: RocqGoal): RocqGoal {
+  return { ...goal, hypotheses: goal.hypotheses.flatMap(hyp => hyp.names.map(name => ({ ...hyp, names: [name] }))) }
+}
+
+function entries(state: RocqProofState): Map<RocqGoalId, Entry> {
+  const result = new Map<RocqGoalId, Entry>()
+  if (state.proof === null) return result
+  for (const location of GROUPS) for (const goal of state.proof[location]) {
+    const current = result.get(goal.id)
+    if (current) current.locations.push(location)
+    else result.set(goal.id, { goal: expanded(goal), locations: [location] })
+  }
+  return result
+}
+
+function requireEntry(map: Map<RocqGoalId, Entry>, id: RocqGoalId): Entry {
+  const entry = map.get(id)
+  if (!entry) throw new Error('Native delta references a goal absent from the preceding state; rebuild ProofStateDiff.')
+  return entry
+}
+
+function applyDelta(before: RocqProofState, delta: RocqDelta): RocqProofState {
+  const map = entries(before)
+  for (const goal of delta.removed) {
+    requireEntry(map, goal.id)
+    map.delete(goal.id)
+  }
+  for (const goal of delta.added) {
+    if (map.has(goal.id)) throw new Error('Native delta adds an existing goal.')
+    map.set(goal.id, { goal: expanded(goal), locations: goal.locations })
+  }
+  for (const update of delta.updated) {
+    const entry = requireEntry(map, update.id)
+    if (update.name) entry.goal.name = update.name.after
+    if (update.goal) entry.goal.goal = update.goal.after
+    if (update.locations) entry.locations = update.locations.after
+    if (update.hypotheses) {
+      const patch = update.hypotheses
+      const hyps = new Map(entry.goal.hypotheses.map(hyp => [hyp.names.join(''), hyp]))
+      for (const hyp of patch.removed) hyps.delete(hyp.name)
+      for (const hyp of [...patch.added, ...patch.updated.map(change => change.after)]) {
+        hyps.set(hyp.name, { names: [hyp.name], type: hyp.type, body: hyp.body })
+      }
+      entry.goal.hypotheses = patch.orderAfter.map((name) => {
+        const hyp = hyps.get(name)
+        if (!hyp) throw new Error('Native delta hypothesis order references a missing hypothesis.')
+        return hyp
+      })
+    }
+  }
+  const order = delta.orderAfter
+  if (order === null) {
+    if (map.size !== 0) throw new Error('Native delta closes a proof with remaining goal entries.')
+    return { proof: null }
+  }
+  const list = (group: Group): RocqGoal[] => order[group].map((id) => {
+    const entry = requireEntry(map, id)
+    if (!entry.locations.includes(group)) throw new Error('Native delta goal membership disagrees with its order.')
+    return entry.goal
+  })
+  return { proof: { goals: list('goals'), unfocusedGoals: list('unfocusedGoals'), shelvedGoals: list('shelvedGoals'), givenUpGoals: list('givenUpGoals') } }
+}
+
+function hypothesis(hyp: RocqGoal['hypotheses'][number]): string {
+  return `${hyp.names.join(', ')}${hyp.body === null ? '' : ` := ${hyp.body}`} : ${hyp.type}`
+}
+
+function category(entry: Entry): Group {
+  return entry.locations.includes('goals') ? 'goals'
+    : entry.locations.includes('shelvedGoals') ? 'shelvedGoals'
+      : entry.locations.includes('givenUpGoals') ? 'givenUpGoals' : 'unfocusedGoals'
+}
+
+function stateLines(state: RocqProofState): string[] {
+  if (state.proof === null) return ['No active proof.']
+  const all = [...entries(state).values()]
+  if (all.length === 0) return ['Proof is open with no remaining goals.']
+  const result: string[] = []
+  for (const [i, entry] of all.entries()) {
+    if (all.length > 1 || category(entry) !== 'goals') result.push(`${LABELS[category(entry)]} ${i + 1}:`)
+    result.push(...entry.goal.hypotheses.map(hypothesis), `⊢ ${entry.goal.goal}`)
+  }
+  return result
+}
+
+function observable(state: RocqProofState): string {
+  const proof = state.proof
+  if (proof === null) return 'null'
+  return JSON.stringify(GROUPS.map(group => proof[group].map(goal => ({
+    name: goal.name, goal: goal.goal, hypotheses: expanded(goal).hypotheses,
+  }))))
+}
+
+function goalChanges(before: RocqGoal, after: RocqGoal): string[] {
+  const oldHyps = new Map(expanded(before).hypotheses.map(hyp => [hyp.names.join(''), hyp]))
+  const newHyps = new Map(expanded(after).hypotheses.map(hyp => [hyp.names.join(''), hyp]))
+  const lines: string[] = []
+  for (const [name, hyp] of oldHyps) {
+    const next = newHyps.get(name)
+    if (!next) lines.push(`- Hypothesis ${hypothesis(hyp)}`)
+    else if (hyp.type !== next.type || hyp.body !== next.body) lines.push(`Hypothesis: ${hypothesis(hyp)} → ${hypothesis(next)}`)
+  }
+  for (const [name, hyp] of newHyps) if (!oldHyps.has(name)) lines.push(`+ Hypothesis ${hypothesis(hyp)}`)
+  if (before.goal !== after.goal) lines.push(`- Goal: ${before.goal}`, `+ Goal: ${after.goal}`)
+  if (before.name !== after.name) lines.push(`Goal name: ${before.name ?? 'unnamed'} → ${after.name ?? 'unnamed'}`)
+  if (lines.length === 0 && JSON.stringify([...oldHyps.keys()]) !== JSON.stringify([...newHyps.keys()])) lines.push('Hypothesis order changed.')
+  return lines
+}
+
+function changesLines(before: RocqProofState, after: RocqProofState, delta: RocqDelta): string[] {
+  const oldEntries = entries(before)
+  const newEntries = entries(after)
+  const oldSingle = oldEntries.size === 1 ? [...oldEntries.values()][0] : undefined
+  const newSingle = newEntries.size === 1 ? [...newEntries.values()][0] : undefined
+  const lines: string[] = []
+  if (delta.proofOpened) lines.push('Proof opened.')
+  if (oldSingle && newSingle) {
+    lines.push(...goalChanges(oldSingle.goal, newSingle.goal))
+    if (category(oldSingle) !== category(newSingle)) lines.push(`${LABELS[category(oldSingle)]} → ${LABELS[category(newSingle)]}`)
+  } else {
+    for (const entry of delta.removed) lines.push(`- Goal ${entry.goal}`)
+    for (const entry of delta.added) {
+      lines.push(`+ Goal ${entry.goal}`)
+      lines.push(...entry.hypotheses.map(hyp => `  ${hypothesis(hyp)}`))
+    }
+    for (const update of delta.updated) {
+      const previous = requireEntry(oldEntries, update.id)
+      const current = requireEntry(newEntries, update.id)
+      lines.push(`Goal ${current.goal.goal}:`, ...goalChanges(previous.goal, current.goal))
+      if (category(previous) !== category(current)) lines.push(`${LABELS[category(previous)]} → ${LABELS[category(current)]}`)
+    }
+  }
+  if (delta.proofClosed) lines.push('Proof closed.')
+  if (lines.length === 0) lines.push('Goal order, hypothesis order, or focus changed.')
+  return lines
+}
+
+/**
+ * Keep Rocq's explanation while removing OCaml stack frames from model prose.
+ * @param message - Native diagnostic text.
+ * @returns The diagnostic before any backtrace.
+ */
+export function diagnosticText(message: string): string {
+  const backtrace = message.search(/\n(?:Raised at|Called from|Re-raised at|Raised by primitive operation at)\b/)
+  return (backtrace < 0 ? message : message.slice(0, backtrace)).trim()
+}
+
+/**
+ * Format one query as initial state, executed sentences with changes, and current state.
+ * @param response - Validated native response.
+ * @param mode - Requested amount of history.
+ * @returns Plain model-facing text without backend JSON or goal ids.
+ * @throws If the native delta stream cannot reconstruct its declared final state.
+ */
+export function renderResponse(response: RocqBackendResponse, mode: RocqChanges): string {
+  const lines: string[] = []
+  if (response.declaration) lines.push(`Proposition: ${response.declaration.text}`, '')
+  const reported = new Set<string>()
+  const diagnostics = (items: readonly { severity: string; message: string }[]): string[] => items
+    .filter(item => item.severity === 'warning' || item.severity === 'error')
+    .map(item => diagnosticText(item.message))
+    .filter((message) => {
+      if (!message || reported.has(message)) return false
+      reported.add(message)
+      return true
+    })
+  let previous = response.initialState
+  let omitted = 0
+  if (mode !== 'none' && response.status === 'ok' && (previous === undefined || previous === null || response.changes === undefined)) {
+    throw new Error('Native response lacks initialState or changes. Rebuild ProofStateDiff before using rocq_inspect.')
+  }
+  if (mode !== 'none' && previous) lines.push('Initial state:', ...stateLines(previous), '')
+  if (mode !== 'none' && previous) for (const record of response.changes ?? []) {
+    const notes = diagnostics(record.diagnostics)
+    if (record.status === 'error') {
+      lines.push(`Execution failed: ${record.sentence.text}`, ...notes, '')
+      break
+    }
+    const after = applyDelta(previous, record.delta)
+    const unchanged = observable(previous) === observable(after)
+    if (unchanged && notes.length === 0 && mode === 'prefix') omitted++
+    else lines.push(`Executed: ${record.sentence.text}`,
+      ...unchanged ? ['Proof state unchanged.'] : changesLines(previous, after, record.delta), ...notes, '')
+    previous = after
+  }
+  if (omitted > 0) lines.push(`Omitted ${omitted} sentence(s) with unchanged proof state.`, '')
+  if (response.status === 'error') {
+    if (response.error.details?.sentence && !response.changes?.some(record => record.status === 'error')) {
+      lines.push(`Execution failed: ${response.error.details.sentence.text}`)
+    }
+    lines.push(...diagnostics(response.error.details?.diagnostics ?? []), ...diagnostics(response.diagnostics ?? []))
+    lines.push(`Error: ${diagnosticText(response.error.message)}`, '',
+      'Current state: State at the requested position is unavailable; execution stopped.')
+  } else {
+    if (mode === 'none') lines.push(`Sentence: ${response.sentence.text}`, '')
+    if (mode !== 'none' && previous && observable(previous) !== observable(response.state)) {
+      throw new Error('Native delta stream does not reconstruct the returned proof state.')
+    }
+    lines.push(...diagnostics(response.diagnostics ?? []), 'Current state:', ...stateLines(response.state))
+  }
+  return lines.join('\n').trim()
+}

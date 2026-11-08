@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Inspection des preuves Coq/Rocq",
+    "description": "Repérez une instruction par fichier, ligne et colonne et consultez les changements concis de l’état de preuve."
+  }
+}

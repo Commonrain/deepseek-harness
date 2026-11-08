@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Inspección de pruebas Coq/Rocq",
+    "description": "Localiza sentencias por archivo, línea y columna y consulta cambios concisos del estado de la prueba."
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 1,
+  "status": "ok",
+  "sentence": {
+    "index": 3,
+    "text": "intros P HP.",
+    "range": {
+      "start": {
+        "line": 3,
+        "column": 3,
+        "byte": 51
+      },
+      "end": {
+        "line": 3,
+        "column": 15,
+        "byte": 63
+      }
+    }
+  },
+  "declaration": {
+    "name": "identity",
+    "text": "Lemma identity : forall P : Prop, P -> P.",
+    "range": {
+      "start": {
+        "line": 1,
+        "column": 1,
+        "byte": 0
+      },
+      "end": {
+        "line": 1,
+        "column": 42,
+        "byte": 41
+      }
+    }
+  },
+  "state": {
+    "proof": {
+      "goals": [
+        {
+          "id": 3,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 3,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "diagnostics": [],
+  "initialState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 3,
+        "text": "intros P HP.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 3,
+            "byte": 51
+          },
+          "end": {
+            "line": 3,
+            "column": 15,
+            "byte": 63
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P : Prop, P -> P",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            3
+          ],
+          "unfocusedGoals": [
+            3
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    }
+  ]
+}
