@@ -1,0 +1,12 @@
+version: 1
+scenario: proof-search-local
+profile: headless
+composition: proof-search-local
+recording: authored
+header:
+  class: proof-search-local
+  pin: true
+  childSystemPrompts: [1]
+  childToolSchemas: [1]
+workspace:
+  final: true

@@ -1,0 +1,29 @@
+- name: cordis:sessions
+- name: cordis:session-projections
+- name: cordis:system-prompt
+- name: cordis:llm
+- name: cordis:tools
+- name: cordis:native-executor
+- name: cordis:fs
+- name: cordis:subprocess
+- name: cordis:working-directory
+- name: cordis:agents
+- name: cordis:agent-loop
+  config:
+    agents: []
+- name: cordis:subagents
+- name: cordis:spawn
+- name: cordis:presets
+  config:
+    default: standard
+- name: cordis:preset
+  config:
+    id: standard
+    plugins: []
+- name: cordis:fs-tools
+  config:
+    read: true
+    readImage: false
+    write: true
+    edit: true
+    applyPatch: true

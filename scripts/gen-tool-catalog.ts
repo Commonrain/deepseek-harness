@@ -87,6 +87,9 @@ import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import WorkflowEngine from '@deepseek-ai/dsh-workflow'
 import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
+import * as ToolProofSearch from '@deepseek-ai/dsh-tool-proof-search'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
+import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
@@ -506,6 +509,25 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@deepseek-ai/dsh-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-proof-search',
+    dir: 'tool-proof-search',
+    source: 'packages/experimental/tool-proof-search/src/index.ts',
+    requires: ['ctx.tools', 'ctx.subagents', 'ctx.llm', 'ctx.agentPresets', 'a calling Agent'],
+    writes: ['tool/call', 'tool/result', 'independent read-only child session events'],
+    async mount(ctx) {
+      await ctx.plugin(Loader)
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(AgentRegistry)
+      await ctx.plugin(AgentPresets, { default: 'standard' })
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(SubagentRuntime)
+      await ctx.plugin(ToolProofSearch, {
+        provider: 'strata', model: 'qwen3.8-flash-next-iq3_s', agentPreset: 'proof-search',
+      })
+    },
+    note: 'The foreground proof_search tool uses a fixed deployment-selected model and an independent read-only preset. The package uses an OpenAI-compatible local model route, configured through the shared pi-ai adapter. Reports provide source references and suggested relevance, not verified proofs.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-ralph',

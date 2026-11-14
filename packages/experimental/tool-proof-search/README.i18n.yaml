@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-proof-search/README.md
+/:
+  en: b10dc6b7f3abafea
+  zh: 4491326fa0e79027
+/deepseek-ai-dsh-tool-proof-search:
+  en: 0052eb1b0f3e9d6f
+  zh: 3108ea197de1a8fd
+/deepseek-ai-dsh-tool-proof-search/summary:
+  en: c019b8e465e48543
+  zh: 29248363e13139e8
+/deepseek-ai-dsh-tool-proof-search/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-tool-proof-search/use-this-package:
+  en: 975ac8db1e54299d
+  zh: e1f5a5d91ee72e95
+/deepseek-ai-dsh-tool-proof-search/use-this-package/select-a-model-route:
+  en: ff0d48589c863d7d
+  zh: 4244b3a2ac522e43
+/deepseek-ai-dsh-tool-proof-search/use-this-package/limits-and-failures:
+  en: 4997b05f4bd77c10
+  zh: b77bbc9f4dcad1cf
+/deepseek-ai-dsh-tool-proof-search/understand-the-implementation:
+  en: 8182ca8fdb98a344
+  zh: 22ca635af80d72ee
+/deepseek-ai-dsh-tool-proof-search/further-exploration:
+  en: 79a98ab19e8183c8
+  zh: 4ae18ca209ba7f45
+/deepseek-ai-dsh-tool-proof-search/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-proof-search/model-experience/retrieval-tool-and-results:
+  en: 7e4432f741c2840f
+  zh: 2c2345beb8201b46
+/deepseek-ai-dsh-tool-proof-search/model-experience/retrieval-tool-and-results/what-the-model-sees:
+  en: 1e18d669a91ea7e8
+  zh: 4fa23728fe01e14a
+/deepseek-ai-dsh-tool-proof-search/model-experience/retrieval-tool-and-results/token-effect:
+  en: 29e96341ef981097
+  zh: 897410cdc2a3bda2
+/deepseek-ai-dsh-tool-proof-search/model-experience/retrieval-tool-and-results/kv-cache-effect:
+  en: 02078e93ea0d7c33
+  zh: 3017d0bb17b382e1
+/deepseek-ai-dsh-tool-proof-search/known-limitations-and-deferred-work:
+  en: c30bcd50f951ee6c
+  zh: 13561036b368e028
+/deepseek-ai-dsh-tool-proof-search/known-limitations-and-deferred-work/dev-note:
+  en: 279d01435256cd2a
+  zh: 6df6019931844fb2

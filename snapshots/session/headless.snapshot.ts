@@ -1035,12 +1035,16 @@ async function verifyHeaders(scenario: HeadlessScenario, actualLogs: readonly Se
 
   const childPrompts = new Map<number, string>()
   const childSchemas = new Map<number, unknown[][]>()
+  const childHeaders = new Map<number, unknown[]>()
   for (const index of scenario.manifest.header.childSystemPrompts ?? []) {
     childPrompts.set(index, await readFile(join(scenario.dir, `system-prompt.${index}.expected.md`), 'utf8'))
   }
   for (const index of scenario.manifest.header.childToolSchemas ?? []) {
     const child = parseToolSchemasSnapshot(await readFile(join(scenario.dir, `tool-schemas.${index}.expected.json`), 'utf8'))
     childSchemas.set(index, [child.initial, ...child.changes])
+    const fixture = (await fixtureSessions(scenario))[index]
+    if (fixture === undefined) throw new Error(`${scenario.name}: missing child Session ${index}`)
+    childHeaders.set(index, normalizedHeaders(fixture, fixtureContext(fixture)))
   }
 
   for (const [logIndex, log] of actualLogs.entries()) {
@@ -1053,7 +1057,7 @@ async function verifyHeaders(scenario: HeadlessScenario, actualLogs: readonly Se
     }
     for (const [index, header] of headers.entries()) {
       const selectedSchemas = childSchemas.get(logIndex)?.[index]
-      const base = reconstructed[index] ?? reconstructed[0]
+      const base = childHeaders.get(logIndex)?.[index] ?? reconstructed[index] ?? reconstructed[0]
       const expected = selectedSchemas === undefined ? base : { ...base as JsonObject, tools: selectedSchemas }
       expect(header, `${scenario.name}: request header ${index + 1}`).toEqual(expected)
     }
@@ -1470,6 +1474,19 @@ describe('headless recorded-session snapshots', () => {
           },
           inspect: async (cwd) => {
             actualLogs = await persistedSessions(cwd)
+            if (scenario.name === 'proof-search-local') {
+              const parent = parseSessionLog(actualLogs[0]!.content)
+              const result = parent.find(event => event.type === 'tool/result')
+              expect(result?.data.message.isError).toBe(false)
+              const text = result?.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+              if (text === undefined) throw new Error('Proof search must return a structured report')
+              const report: unknown = JSON.parse(text)
+              expect(report).toMatchObject({ provider: 'strata', model: 'qwen3.8-flash-next-iq3_s',
+                outcome: 'found', hits: [{ path: 'List.v', startLine: 1 }] })
+              const child = parseSessionLog(actualLogs[1]!.content)
+              expect(child.flatMap(event => event.type === 'tool/call' ? [event.data.name] : []))
+                .toEqual(['grep', 'read', 'structured_output'])
+            }
             if (scenario.name === 'empty-response-retry-current') {
               const events = parseSessionLog(actualLogs[0]!.content)
               expect(events.filter(event => event.type === 'assistant/attempt' || event.type === 'llm/retry'

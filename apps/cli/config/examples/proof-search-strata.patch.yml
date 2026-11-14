@@ -1,0 +1,21 @@
+# Add this route to any existing providers in the same llm-pi-ai config row.
+- id: llm-pi-ai
+  config:
+    providers:
+      strata:
+        displayName: Strata
+        api: openai-completions
+        baseURL: http://127.0.0.1:8080/v1
+        apiKeyEnv: STRATA_API_KEY
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+        models:
+          - id: !!js process.env.STRATA_MODEL ?? 'qwen3.8-flash-next-iq3_s'
+            contextWindow: !!js Number(process.env.STRATA_CONTEXT_WINDOW ?? 131072)
+            input: [text]
+
+- id: tool-proof-search
+  config:
+    provider: strata
+    model: !!js process.env.STRATA_MODEL ?? 'qwen3.8-flash-next-iq3_s'

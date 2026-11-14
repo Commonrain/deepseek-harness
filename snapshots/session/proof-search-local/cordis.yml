@@ -1,0 +1,55 @@
+- insert:
+    - id: tool-proof-search
+      name: '@deepseek-ai/dsh-tool-proof-search'
+      config:
+        provider: strata
+        model: qwen3.8-flash-next-iq3_s
+    - id: preset-proof-search
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: proof-search
+        name: Proof search
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                Find existing theorems, lemmas, and proofs for the supplied retrieval task.
+                Start in the current project and search additional source directories only when the task identifies them.
+                Ignore harness state and configuration files when locating mathematical declarations.
+                The user message is JSON with prompt and optional maxResults. Search names, symbols,
+                hypotheses, and related uses with glob and grep, then read the relevant declarations.
+                Return relevant references with exact paths, line ranges, source excerpts,
+                and an explanation of relevance. If maxResults is supplied, return at most that many references.
+                Distinguish declarations, proofs, and usage examples.
+                Never invent a reference or claim to have verified a proof. No matches means only
+                that the searched scope yielded no matches, not that the theorem does not exist.
+                Once useful matches have been read, submit the report without inventorying unrelated files.
+                Report incomplete if tool failures or an explicitly configured retrieval budget prevent completing the task.
+          - id: native-executor
+            name: '@deepseek-ai/dsh-tool-executor-native'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: read-only
+            name: '@deepseek-ai/dsh-tool-proof-search/read-only'
+
+- insert:
+    - id: agent-preset-registry
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: proof-search-parent
+    - id: preset-proof-search-parent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: proof-search-parent
+        plugins: []

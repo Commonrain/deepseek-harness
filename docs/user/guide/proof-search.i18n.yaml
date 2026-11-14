@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for proof-search.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/guide/proof-search.md
+/search-proof-sources-with-a-local-model:
+  en: 07fc61a2797f1716
+  zh: e7338393034e7dc9
+/search-proof-sources-with-a-local-model/prepare-the-endpoint:
+  en: 01412c9588bd4036
+  zh: de89654bebb0afdd
+/search-proof-sources-with-a-local-model/enable-the-tool:
+  en: bb0ece6dba8dbd9e
+  zh: 9aef4cc312ec30d0
+/search-proof-sources-with-a-local-model/ask-for-source-references:
+  en: ec5dd3c0ea4e33ff
+  zh: 850740cf378c0d8e
+/search-proof-sources-with-a-local-model/cancellation-and-failures:
+  en: 7bbe80ed5ee38191
+  zh: ff81af0ee6e18896

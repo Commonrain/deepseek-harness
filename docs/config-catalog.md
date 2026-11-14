@@ -4254,6 +4254,37 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-present -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-proof-search -->
+<a id="deepseek-aidsh-tool-proof-search"></a>
+
+## `@deepseek-ai/dsh-tool-proof-search`
+
+- `inject`: `tools` · `subagents` · `agentPresets` · `llm`
+- `source`: [`packages/experimental/tool-proof-search/src/index.ts:15`](../packages/experimental/tool-proof-search/src/index.ts)
+
+```ts config-catalog
+/** Deployment-owned model route, child composition, and optional call limits. */
+export interface Config {
+  /** Registered LLM provider; the parent cannot override it. */
+  provider: string
+  /** Exact model id served by the provider. */
+  model: string
+  /** Independent, read-only child preset. */
+  agentPreset: string
+  /** Optional complete-call deadline; omission adds no timer. */
+  timeoutMs?: number
+  /** Optional per-request output-token cap; omission leaves existing model and Host settings in effect. */
+  maxTokens?: number
+  /** Optional maximum reference count; omission adds no count limit. */
+  maxResults?: number
+  /** Optional UTF-8 byte cap for the complete successful response. */
+  maxResultBytes?: number
+  /** Optional UTF-8 byte cap for the search prompt. */
+  maxPromptBytes?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-proof-search -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-pwsh -->
 <a id="deepseek-aidsh-tool-pwsh"></a>
 

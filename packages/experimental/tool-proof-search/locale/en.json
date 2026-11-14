@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Proof search",
+    "description": "Find existing theorems, lemmas, and proof references with a read-only child."
+  }
+}
