@@ -58,7 +58,7 @@ def submitted_proof(source: str, metadata: dict) -> str:
         raise ValueError("The submitted proof must start with a Proof command and end with Qed. or Defined.")
     forbidden = (r"\b(?:Admitted|Admit|admit|Abort|Save|Axiom|Axioms|Parameter|Parameters|Conjecture|"
                  r"Hypothesis|Hypotheses|Variable|Variables|Context|Section|Module|End|"
-                 r"Unset|Set|Load|Require|Declare|Redirect|Add|Remove|"
+                 r"Unset|Set|Load|Declare|Redirect|Add|Remove|"
                  r"exact_no_check|vm_cast_no_check|native_cast_no_check)\b")
     if re.search(forbidden, tokens):
         raise ValueError("The proof contains an admission, new assumption, or forbidden environment command")

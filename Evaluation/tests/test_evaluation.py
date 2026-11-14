@@ -82,10 +82,13 @@ class EvaluationTests(unittest.TestCase):
         for header in ("Proof using plusA os cs.", "Proof using.", "Proof with auto."):
             with self.subTest(header=header):
                 self.assertIn("exact I", submitted_proof(valid.replace("Proof.", header, 1), metadata))
+        for command in ("Require Import Psatz.", "From Coq Require Import Psatz.", "Require Import Coq.micromega.Psatz."):
+            with self.subTest(command=command):
+                self.assertIn(command, submitted_proof(valid.replace("Proof.", "Proof. " + command, 1), metadata))
         with self.assertRaisesRegex(ValueError, "modified"):
             submitted_proof(valid.replace("True", "False"), metadata)
         for proof in ("Proof. Admitted.", "Proof. admit. Qed.", "Proof. Abort. Axiom x : True. Proof. exact x. Qed.",
-                      "Proof. Unset Guard Checking. exact I. Qed.", "Proof. exact_no_check I. Qed.",
+                      "Proof. Unset Guard Checking. exact I. Qed.", "Proof. exact_no_check I. Qed.", "Proof. Load \"untrusted.v\". exact I. Qed.",
                       "Proof. Admit Obligations. exact I. Qed.", "Proof. exact I. Save renamed. Lemma x : True. Proof. exact I. Qed.",
                       "Proof. exact I. Qed. Lemma other : True. Proof. exact I. Qed."):
             with self.subTest(proof=proof), self.assertRaises(ValueError):
