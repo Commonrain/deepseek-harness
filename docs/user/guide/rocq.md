@@ -10,11 +10,11 @@ Run from the deepseek-harness repository root. The `coqstoq` example uses this m
 
 ```sh
 pnpm install
-opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
 pnpm run build
 ```
 
-The [native backend instructions](../../../ProofPlugin/ProofStateDiff/README.md) cover other switches and versions. DSH's build compiles the TypeScript adapter; it does not rebuild the OCaml executable. Rebuild the native executable after changing its source, including the single-sentence `initialState` output used by this adapter.
+The [native backend instructions](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.md) cover other switches and versions. DSH's build compiles the TypeScript adapter; it does not rebuild the OCaml executable. Rebuild the native executable after changing its source, including the single-sentence `initialState` output used by this adapter.
 
 ## Start DSH with the tool
 
@@ -35,7 +35,7 @@ The selected sentence is `intros.` in `lift_lift_reversed`. The tool returns a c
 For a one-shot model call, use the same overlay with the headless profile:
 
 ```sh
-DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js headless --patch apps/cli/config/examples/rocq/cordis.yml "Use rocq_inspect exactly once on ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v at line 3 column 5 with changes sentence. Report the proposition and the added hypotheses."
+DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js headless --patch apps/cli/config/examples/rocq/cordis.yml "Use rocq_inspect exactly once on packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v at line 3 column 5 with changes sentence. Report the proposition and the added hypotheses."
 ```
 
 ## Choose the amount of history

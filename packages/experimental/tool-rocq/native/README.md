@@ -2,7 +2,7 @@
 description: "Native Coq/Rocq proof tools, shared OCaml execution support, and their build layout."
 ---
 
-# ProofPlugin
+# Native Coq/Rocq tools
 
 English | [中文](README.zh.md)
 
@@ -22,7 +22,7 @@ VsRocq sources and all tool-specific build/test scripts live here. Compilation a
 | `ocaml/configure.py` | Build settings for the active Coq/Rocq OCaml runtime |
 | `_build/` | Ignored, separate build outputs for each target switch |
 
-All native tools share the Dune workspace here. Add another tool in a sibling directory and depend on `proof_runtime`; keep its own CLI, output, and tests beside it. The native executable returns JSON; the [DSH adapter](../packages/experimental/tool-rocq/README.md) exposes compact proof reports to the model.
+All native tools share the Dune workspace here. Add another tool in a sibling directory and depend on `proof_runtime`; keep its own CLI, output, and tests beside it. The native executable returns JSON; the [DSH adapter](../README.md) exposes compact proof reports to the model.
 
 ## Further reading
 

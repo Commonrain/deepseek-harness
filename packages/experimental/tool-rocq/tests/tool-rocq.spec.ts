@@ -23,7 +23,7 @@ import * as ToolRocq from '../src/index.ts'
 
 const script = fileURLToPath(new URL('./fixtures/response.mjs', import.meta.url))
 const response = fileURLToPath(new URL('./fixtures/identity-sentence.json', import.meta.url))
-const source = fileURLToPath(new URL('../../../../ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v', import.meta.url))
+const source = fileURLToPath(new URL('../native/ProofStateDiff/tests/fixtures/Identity.v', import.meta.url))
 const owned: { ctx: Context; directory: string }[] = []
 
 afterEach(async () => {
@@ -218,7 +218,7 @@ describe('rocq_inspect through real Loader composition', () => {
         expect(result.value).toContain('Executed: ')
       }
     }
-    const failureFile = fileURLToPath(new URL('../../../../ProofPlugin/ProofStateDiff/tests/fixtures/Failure.v', import.meta.url))
+    const failureFile = fileURLToPath(new URL('../native/ProofStateDiff/tests/fixtures/Failure.v', import.meta.url))
     const failed = await call({ file: failureFile, line: 4, column: 4, changes: 'prefix' })
     expect(failed.isError).toBe(true)
     expect(failed.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_EXECUTION_FAILED' })

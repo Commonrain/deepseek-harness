@@ -45,7 +45,7 @@ The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The native process owns sentence parsing, checking, and printed snapshots. The tool validates its bounded JSON response and reconstructs adjacent states for a pure report formatter. A single displayed goal can be compared across changing evar identifiers without claiming goal ancestry. Unchanged prefix steps are folded with a visible count, and warnings/errors remain visible. The tool returns the report string as its canonical value, so Native and PTC consumers both receive compact text. Raw prover JSON stays execution-local.
+The [native sources and build workspace](native/README.md) live beside the adapter. The native process owns sentence parsing, checking, and printed snapshots. The tool validates its bounded JSON response and reconstructs adjacent states for a pure report formatter. A single displayed goal can be compared across changing evar identifiers without claiming goal ancestry. Unchanged prefix steps are folded with a visible count, and warnings/errors remain visible. The tool returns the report string as its canonical value, so Native and PTC consumers both receive compact text. Raw prover JSON stays execution-local.
 
 Each call owns a managed process range, deadline, and cancellation. Plugin unload cancels active calls and waits for process cleanup; a timeout or inconsistent response never publishes a current state as trusted. [Process management](src/process.ts), [native validation](src/protocol.ts), and [report formatting](src/render.ts) own the details. Host presentation uses the generic read card with the input file location; Web uses its existing generic tool rendering.
 
@@ -57,7 +57,7 @@ Each call owns a managed process range, deadline, and cancellation. Plugin unloa
 ## Further Exploration
 
 - [Build and use the model tool](../../../docs/user/guide/rocq.md).
-- [Native backend and compatibility](../../../ProofPlugin/ProofStateDiff/README.md).
+- [Native backend and compatibility](native/ProofStateDiff/README.md).
 - [Tool authoring and result projection](../../../docs/cookbook/adding-a-tool.md).
 
 -----

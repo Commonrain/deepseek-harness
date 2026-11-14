@@ -26,11 +26,11 @@ description: "构建和运行原生 Coq/Rocq sentence 查询程序，读取 JSON
 在仓库根目录执行命令，并使用目标工程的 opam switch 构建。现有 `coqstoq` 提供 Coq 8.18.0；现有 `vsrocq-9` 提供 Rocq 9.1.0。两种构建及通用原生测试均已执行验证。兼容分支还覆盖 8.19、8.20、9.0 和 9.2，但本机尚未测试这些版本。
 
 ```sh
-opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
-opam exec --switch=vsrocq-9 -- make -C ProofPlugin BUILD_DIR=_build/rocq91
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/rocq91
 ```
 
-可执行文件分别位于 `ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` 和 `ProofPlugin/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`。同一工作目录中，不同 switch 的构建应串行执行：配置文件共享，构建产物分开。程序检查当前 `OPAM_SWITCH_PREFIX` 是否与构建时的 switch 一致，不一致时明确拒绝。
+可执行文件分别位于 `packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` 和 `packages/experimental/tool-rocq/native/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`。同一工作目录中，不同 switch 的构建应串行执行：配置文件共享，构建产物分开。程序检查当前 `OPAM_SWITCH_PREFIX` 是否与构建时的 switch 一致，不一致时明确拒绝。
 
 构建依赖 Python 3、Make、OCaml、Dune ≥3.5、匹配的 `coq-core` 或 `rocq-runtime`，以及 OCaml 包 `base`、`lsp`、`sel`、`yojson`、`sexplib`、`uutf`、`ppx_import`、`ppx_optcomp`、`ppx_sexp_conv` 和 `ppx_yojson_conv`。两个已测试的 switch 均已安装这些依赖；构建过程不安装或升级包。
 
@@ -40,8 +40,8 @@ opam exec --switch=vsrocq-9 -- make -C ProofPlugin BUILD_DIR=_build/rocq91
 此测试查询返回 sentence `intros P HP.`、声明 `identity`、目标 `P` 和假设 `P : Prop`、`HP : P`：
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
-  --file ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v \
   --line 3 --column 5 --changes prefix --pretty
 ```
 
@@ -61,7 +61,7 @@ opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/
 下面的真实 CoqStoq 查询通过仓库的 `_CoqProject` 加载 `Dblib.DblibTactics`，返回 `lift_lift_reversed` 中的 `intros.`：
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
   --line 285 --column 4 --changes sentence --pretty
 ```
@@ -69,7 +69,7 @@ opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/
 CoqStoq 还在 `coqstoq/predefined_projects.py` 中声明编译参数。仓库没有适用的工程文件时，在 `--` 后传入对应参数。以下命令验证显式加载路径：
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
   --line 285 --column 4 --changes sentence \
   --no-project --project-root /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib \
@@ -114,15 +114,15 @@ Delta 包含 `proofOpened`、`proofClosed`、`added`、`removed`、`updated` 和
 可在任一 switch 中运行纯 diff 用例和 CLI 执行测试：
 
 ```sh
-opam exec --switch=coqstoq -- make -C ProofPlugin test BUILD_DIR=_build/coqstoq
-opam exec --switch=vsrocq-9 -- make -C ProofPlugin test BUILD_DIR=_build/rocq91
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native test BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native test BUILD_DIR=_build/rocq91
 ```
 
 在匹配的 switch 中运行额外的真实 CoqStoq 检查：
 
 ```sh
-opam exec --switch=coqstoq -- python3 ProofPlugin/ProofStateDiff/tests/test_cli.py \
-  --binary ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- python3 packages/experimental/tool-rocq/native/ProofStateDiff/tests/test_cli.py \
+  --binary packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --coqstoq-root /data2/zjy/Research/CoqStoq/CoqStoq
 ```
 

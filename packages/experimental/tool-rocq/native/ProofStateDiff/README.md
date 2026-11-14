@@ -26,11 +26,11 @@ English | [中文](README.zh.md)
 Run commands from the repository root. Build inside the target project's opam switch. Existing `coqstoq` provides Coq 8.18.0; existing `vsrocq-9` provides Rocq 9.1.0. Both builds and the common native tests have been exercised. Compatibility branches also cover 8.19, 8.20, 9.0, and 9.2, but these versions have not been tested here.
 
 ```sh
-opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
-opam exec --switch=vsrocq-9 -- make -C ProofPlugin BUILD_DIR=_build/rocq91
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/rocq91
 ```
 
-The executables are `ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` and `ProofPlugin/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`. Keep builds for different switches sequential in one working tree: configuration files are shared, while build outputs are separate. The executable checks the active `OPAM_SWITCH_PREFIX` against the switch that built it and rejects a mismatch.
+The executables are `packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` and `packages/experimental/tool-rocq/native/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`. Keep builds for different switches sequential in one working tree: configuration files are shared, while build outputs are separate. The executable checks the active `OPAM_SWITCH_PREFIX` against the switch that built it and rejects a mismatch.
 
 Build prerequisites are Python 3, Make, OCaml, Dune ≥3.5, the matching `coq-core` or `rocq-runtime`, and the OCaml packages `base`, `lsp`, `sel`, `yojson`, `sexplib`, `uutf`, `ppx_import`, `ppx_optcomp`, `ppx_sexp_conv`, and `ppx_yojson_conv`. The two tested switches already contain these dependencies; the build does not install or upgrade packages.
 
@@ -40,8 +40,8 @@ Build prerequisites are Python 3, Make, OCaml, Dune ≥3.5, the matching `coq-co
 This fixture query returns the sentence `intros P HP.`, declaration `identity`, goal `P`, and hypotheses `P : Prop` and `HP : P`:
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
-  --file ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+  --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v \
   --line 3 --column 5 --changes prefix --pretty
 ```
 
@@ -61,7 +61,7 @@ The program searches upward from the source directory for the nearest `_RocqProj
 This real CoqStoq query loads `Dblib.DblibTactics` through the repository's `_CoqProject` and returns the `intros.` sentence belonging to `lift_lift_reversed`:
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
   --line 285 --column 4 --changes sentence --pretty
 ```
@@ -69,7 +69,7 @@ opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/
 CoqStoq also declares compile arguments in `coqstoq/predefined_projects.py`. For a repository without an applicable project file, pass the corresponding arguments after `--`. The following exercises explicit load paths:
 
 ```sh
-opam exec --switch=coqstoq -- ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --file /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeBruijn.v \
   --line 285 --column 4 --changes sentence \
   --no-project --project-root /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib \
@@ -114,15 +114,15 @@ The process parses the document and executes only through the target. Proof dele
 Run the pure diff cases and CLI execution tests in either switch:
 
 ```sh
-opam exec --switch=coqstoq -- make -C ProofPlugin test BUILD_DIR=_build/coqstoq
-opam exec --switch=vsrocq-9 -- make -C ProofPlugin test BUILD_DIR=_build/rocq91
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native test BUILD_DIR=_build/coqstoq
+opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native test BUILD_DIR=_build/rocq91
 ```
 
 Run the additional real CoqStoq checks in its matching switch:
 
 ```sh
-opam exec --switch=coqstoq -- python3 ProofPlugin/ProofStateDiff/tests/test_cli.py \
-  --binary ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
+opam exec --switch=coqstoq -- python3 packages/experimental/tool-rocq/native/ProofStateDiff/tests/test_cli.py \
+  --binary packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe \
   --coqstoq-root /data2/zjy/Research/CoqStoq/CoqStoq
 ```
 

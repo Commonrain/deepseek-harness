@@ -2,7 +2,7 @@
 description: "原生 Coq/Rocq 证明工具、共享 OCaml 执行支持及其构建目录组织。"
 ---
 
-# ProofPlugin
+# 原生 Coq/Rocq 工具
 
 [English](README.md) | 中文
 
@@ -22,7 +22,7 @@ VsRocq 源码和所有工具专用的构建、测试脚本均在本目录中。�
 | `ocaml/configure.py` | 当前 Coq/Rocq OCaml runtime 的构建配置 |
 | `_build/` | 已忽略、按目标 switch 分开的构建产物 |
 
-所有原生工具共用此处的 Dune workspace。新增工具放在同级目录，依赖 `proof_runtime`；各自的 CLI、输出和测试放在工具自己的目录中。原生可执行文件返回 JSON；[DSH 适配层](../packages/experimental/tool-rocq/README.zh.md)向模型提供简洁的证明报告。
+所有原生工具共用此处的 Dune workspace。新增工具放在同级目录，依赖 `proof_runtime`；各自的 CLI、输出和测试放在工具自己的目录中。原生可执行文件返回 JSON；[DSH 适配层](../README.zh.md)向模型提供简洁的证明报告。
 
 ## 延伸阅读
 

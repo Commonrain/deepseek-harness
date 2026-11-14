@@ -10,11 +10,11 @@
 
 ```sh
 pnpm install
-opam exec --switch=coqstoq -- make -C ProofPlugin BUILD_DIR=_build/coqstoq
+opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
 pnpm run build
 ```
 
-[原生后端说明](../../../ProofPlugin/ProofStateDiff/README.zh.md)覆盖其他 switch 和版本。DSH 构建会编译 TypeScript 适配层，不会重编 OCaml 可执行文件。修改原生源码后需要重编，其中包括本适配层使用的单句 `initialState` 输出。
+[原生后端说明](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.zh.md)覆盖其他 switch 和版本。DSH 构建会编译 TypeScript 适配层，不会重编 OCaml 可执行文件。修改原生源码后需要重编，其中包括本适配层使用的单句 `initialState` 输出。
 
 ## 启动带工具的 DSH
 
@@ -35,7 +35,7 @@ Use rocq_inspect on /data2/zjy/Research/CoqStoq/CoqStoq/test-repos/dblib/src/DeB
 单次模型调用可使用相同 overlay 和 headless profile：
 
 ```sh
-DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js headless --patch apps/cli/config/examples/rocq/cordis.yml "Use rocq_inspect exactly once on ProofPlugin/ProofStateDiff/tests/fixtures/Identity.v at line 3 column 5 with changes sentence. Report the proposition and the added hypotheses."
+DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js headless --patch apps/cli/config/examples/rocq/cordis.yml "Use rocq_inspect exactly once on packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v at line 3 column 5 with changes sentence. Report the proposition and the added hypotheses."
 ```
 
 ## 选择历史范围

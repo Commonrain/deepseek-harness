@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/rocq-native-path/guide.md
+/:
+  en: 3e82ac4545e58383
+  zh: 93904de31d0ba647
+/rocq-native-build-paths:
+  en: ee1fbf811e81aa60
+  zh: f6666b2d214408cd
+/rocq-native-build-paths/change:
+  en: ae26461f92ab70cd
+  zh: 3c5852743d47814c
+/rocq-native-build-paths/migration:
+  en: f97abad6464210a0
+  zh: 9aaf24ccf95a621c

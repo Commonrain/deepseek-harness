@@ -45,7 +45,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节——点击展开</summary>
 
-原生进程负责分句、检查和打印快照。工具验证有大小限制的 JSON 响应，并重建相邻状态供纯函数格式化报告。仅显示一个目标时，可跨 evar id 的变化比较状态，但不宣称目标间存在派生关系。前缀中无变化的证明状态会折叠并注明数量，警告和错误保持可见。工具以报告字符串作为规范返回值，因此 Native 和 PTC 调用方均收到简洁文本。原始 prover JSON 仅在执行期间使用。
+[原生源码和构建目录](native/README.zh.md)与适配层放在同一个包内。原生进程负责分句、检查和打印快照。工具验证有大小限制的 JSON 响应，并重建相邻状态供纯函数格式化报告。仅显示一个目标时，可跨 evar id 的变化比较状态，但不宣称目标间存在派生关系。前缀中无变化的证明状态会折叠并注明数量，警告和错误保持可见。工具以报告字符串作为规范返回值，因此 Native 和 PTC 调用方均收到简洁文本。原始 prover JSON 仅在执行期间使用。
 
 每次调用拥有独立管理的进程范围、超时和取消。插件卸载时取消活动调用，等待进程清理；超时或响应不一致时，不会把当前状态标记为可信。[进程管理](src/process.ts)、[原生响应验证](src/protocol.ts)和[报告格式化](src/render.ts)维护具体实现。Host 使用带输入文件位置的通用读取卡片；Web 使用已有的通用工具渲染。
 
@@ -57,7 +57,7 @@ kind: "package-reference"
 ## 延伸阅读
 
 - [构建和使用模型工具](../../../docs/user/guide/rocq.zh.md)。
-- [原生后端及兼容性](../../../ProofPlugin/ProofStateDiff/README.zh.md)。
+- [原生后端及兼容性](native/ProofStateDiff/README.zh.md)。
 - [工具开发与结果投影](../../../docs/cookbook/adding-a-tool.zh.md)。
 
 -----

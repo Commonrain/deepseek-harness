@@ -2,6 +2,6 @@
     - id: tool-rocq
       name: ../../../../../packages/experimental/tool-rocq/lib/index.js
       config:
-        binary: !!js process.cwd() + '/ProofPlugin/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe'
+        binary: !!js process.cwd() + '/packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe'
         cwd: !!js process.cwd()
         opamSwitch: coqstoq
