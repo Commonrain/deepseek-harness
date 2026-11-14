@@ -1,0 +1,118 @@
+# CoqStoq 评测
+
+[English](README.md) | 中文
+
+## 概述
+
+比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。目前只实现 CoqStoq；PV-bench 仅作为 Docker 隔离实现的参考。
+
+## 目录
+
+- [运行评测](#run-an-evaluation)
+- [配置](#configuration)
+- [结果与日志](#results-and-logs)
+- [隔离与评分](#isolation-and-scoring)
+- [扩展与检查](#extension-and-checks)
+
+<a id="run-an-evaluation"></a>
+## 运行评测
+
+使用 Linux、Docker Engine、支持 iptables 的内核、拥有 Docker 访问权限的非 root 账号，以及现有的 `coqstoq` opam switch。宿主 Python 必须能够导入 CoqStoq 及其依赖；适配器会将 `coqstoq_path` 及其 `coqpyt` 子目录加入 `PYTHONPATH`。指定的拷贝脚本在宿主的 `opam exec --switch=coqstoq` 中执行，并禁止输出标准证明原文。
+
+从仓库根目录执行命令。密钥放在环境变量中；配置文件不包含 API 密钥。
+
+```sh
+cp Evaluation/config.example.json Evaluation/config.local.json
+export DEEPSEEK_API_KEY='your-key'
+export STRATA_API_KEY='your-local-server-key'
+python3 Evaluation/run.py build --config Evaluation/config.local.json
+python3 Evaluation/run.py probe --config Evaluation/config.local.json
+python3 Evaluation/run.py run --config Evaluation/config.local.json --ids 1 2 3 --repeats 5 --max-seconds 1800
+```
+
+构建过程复制所选 opam prefix，依次运行 `build:artifacts` 和 `build:check` 构建 DSH，在同一工具链中编译 ProofStateDiff，并安装固定 npm 版本的对照组。构建和 profile 初始化阶段可以联网；题目执行阶段无法从网络安装依赖。对照组预安装相当于通过 `npx --package=@deepseek-ai/dsh@0.2.1-rc.5 dsh headless` 指定精确包版本；评测直接启动已安装的 CLI，无须运行时下载。
+
+若其他 checkout 已安装相同 lockfile 的依赖，可为 `build` 添加 `--dependencies-from /path/to/checkout`。镜像仍然重新构建当前 checkout 的源码。`prepare --ids 1` 仅验证指定拷贝脚本，输出保留在 `/tmp` 下的题目位置。`probe` 不调用推理接口，验证实际 agent 的 UID、文件系统挂载、capabilities、DNS、直接外连及转发服务的接口限制。
+
+<a id="configuration"></a>
+## 配置
+
+通过被忽略的 `config.local.json` 修改 [config.example.json](config.example.json) 中的设置。CLI 可覆盖 `ids`、`repeats`、`max_seconds` 和 `variants`。环境变量 `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`STRATA_BASE_URL` 和 `STRATA_MODEL` 覆盖对应 JSON 字段。官方 DeepSeek Chat Completions 地址会规范化为同一服务的 `/anthropic` Messages 根地址；自定义服务必须支持 Messages。不挂载个人 DSH 设置、凭据存储或宿主主目录。
+
+| 字段 | 含义 |
+|---|---|
+| `coqstoq_path`, `copy_script`, `python` | 数据集根目录、指定的最小拷贝脚本及宿主 Python 可执行文件 |
+| `opam_switch` | 准备阶段使用并复制进镜像的现有 switch；修改后需要重新构建 |
+| `split`, `ids` | `test`、`validation` 或 `cutoff`；ID 是从零开始的 CoqStoq 定理索引 |
+| `repeats`, `variants` | 每题每组的独立重复次数；选择 `native`、`tools` 或两者 |
+| `max_seconds` | 每次尝试的时限，从启动 agent 进程前一刻开始计算 |
+| `setup_seconds`, `grade_seconds` | 独立的准备阶段 watchdog 和离线评分时限 |
+| `npm_version`, `image`, `base_image` | 固定对照版本、生成的镜像标签，以及兼容 Debian 的 Node 24+ 基础镜像 |
+| `model`, `deepseek_base_url` | 主模型和兼容 Messages 的 API 根地址；默认沿用仓库/PV-bench 的模型路由 |
+| `request_max_retries` | DSH 每步的重试次数上限（默认 5，0 禁用重试），在普通暂时性故障之外覆盖 `STREAM_CLOSED`；两组使用相同策略 |
+| `reasoning_effort`, `max_output_tokens` | 主模型思考强度；输出上限默认为 `null`，继承各 DSH 版本的 provider 设置，也可设为正整数显式覆盖 |
+| `local_base_url`, `local_model`, `local_context_window` | 兼容 OpenAI 的本地搜索服务、模型和上下文容量 |
+| `search_timeout_seconds` | 默认 `null`：不增加独立检索时限；正整数可添加时限，整题时限始终生效 |
+| `search_max_output_tokens`, `search_max_calls`, `search_max_results` | 默认 `null`：评测不额外限制输出、检索调用次数或引用数量；可用正整数显式启用这些限制 |
+| `cpus`, `memory`, `pids_limit` | 每个容器的资源限制 |
+| `output` | 结果父目录，可相对仓库根目录，也可使用绝对路径 |
+
+本地默认配置与 [Strata 示例](../apps/cli/config/examples/proof-search-strata.patch.yml) 一致：`http://127.0.0.1:8080/v1` 和 `qwen3.8-flash-next-iq3_s`。受限的转发容器使用宿主网络访问只监听宿主回环地址的服务。agent 不使用宿主网络。非回环的本地模型地址由固定上游转发服务直接访问。
+
+使用 `--variants native` 或 `--variants tools` 单独运行一组。两组共用 [datasets.py](datasets.py) 中的主要任务提示；只有 `tools` 追加两个工具的说明，并要求首次 Coq 编译错误后、再次编辑或编译前调用 `rocq_inspect`。提示包含按位置调用的示例；若检查本身失败，允许退回编译器反馈。搜索 preset 使用工具自带的只读 guard，仅允许 `read`、`grep`、`glob` 和结构化报告。每次检索仅接收自包含的任务，不复制主代理历史。DSH 默认自动压缩会通过子代理使用的模型汇总其逐渐增长的历史。未显式限制搜索输出时，转发服务会从本地请求中省略 SDK 估算的 `max_tokens`/`max_completion_tokens`，让 Strata 根据精确分词后的输入分配输出空间。DeepSeek API 请求保留原始预算。当前本地服务报告 131072 token 窗口；`local_context_window` 应与实际服务容量一致。两组都禁用通用委派工具和 Web 工具。比较也包含发布版本与当前 checkout 的其他差异，无法单独确定两个工具的因果影响。
+
+<a id="results-and-logs"></a>
+## 结果与日志
+
+每次命令创建唯一运行目录，不覆盖已有结果。每次尝试位于 `<id>/<variant>/<repeat>/`；`inputs/<id>/` 保留原始题目、元数据、准备日志和编译预检日志。
+
+| 文件 | 内容 |
+|---|---|
+| `summary.json`, `summary.csv` | 每题每组的成功次数、尝试次数、错误次数、成功率和平均 agent 耗时 |
+| `attempts.csv` | 每次尝试的结果、agent 耗时、超时标记、API token 分类和日志位置 |
+| `result.json`, `usage.json`, `grade.json` | 尝试状态、完整或部分用量统计，以及离线证明判定 |
+| `events.jsonl`, `agent.stderr.log` | DSH JSON 输出，包括其发出的思考、工具事件，以及诊断信息 |
+| `transcript.log` | 从 `events.jsonl` 生成的可读主 agent 思考、文本、工具调用和结果 |
+| `state/` | 完整的全新 DSH 主目录、持久化主/子会话、工具参数与结果、计时记录 |
+| `api/*.request.json`, `api/*.response` | 实际转发的 API/本地请求体和原始 JSON/SSE 响应，包含思考和工具调用增量 |
+| `api/*.client-input.json` | 删除 SDK 输出估算前的本地原始请求；仅在删除字段时保留 |
+| `api/calls.jsonl` | 请求开始/结束、路由、状态、终止事件观测和服务端用量 |
+| `prompt.txt`, `config/`, `workspace/`, `grade.log` | 实际提示、应用的设置、最终提交和编译器/内核检查输出 |
+| `relay.log`, `local-relay.log` | 不包含请求认证头的转发诊断 |
+| `config.json`, `image.json`, `versions.json` | 生效配置、不可变 Docker 镜像 ID 和实际工具版本 |
+
+`cache_hit_read_tokens` 表示 API 缓存命中输入；`cache_miss_read_tokens` 表示 API 未命中输入；`write_tokens` 表示 API 生成输出，包含服务端归入输出的思考 token。`cache_creation_input_tokens` 是服务端提供时单独记录的输入缓存创建计数。思考不会重复相加。本地模型请求保留日志，但排除在所有 API 总量之外。累计 SSE 用量更新按请求合并，不将每个增量重复相加。
+
+用量不完整时精确总量为 `null`，不会估算为零。`reported_totals` 保留已观测下界；`usage_complete=false` 表示流中断、字段缺失或请求未结束。客户端断开后，转发服务继续读取上游响应；有时限的容器停止仍可能导致用量不完整。不完整的汇总用量明确表示已观测总量。`success_rate` 为成功次数除以产生记录的全部请求尝试次数，包含基础设施错误，错误次数也单独列出。
+
+两组使用 DSH 已安装的重试插件重跑失败的模型步骤；转发服务不会拼接或重放部分响应。HTTP 或 SSE 流被截断时，即使 HTTP 状态为 200，也会记录为请求失败。非超时的 agent 非零退出记为 `error`，除非已保存的证明独立通过；无论哪种情况，`agent_error` 都保留退出异常。
+
+`agent_seconds` 从启动 headless 进程前一刻开始，包含其启动、模型请求、工具调用和终止宽限时间。不包含数据复制、依赖编译、Docker/网络准备和评分。若超时前保存的证明通过离线评分，仍可判为成功，且保留 `agent_timeout=true`。准备或预检失败会在启动 agent 前停止本次命令。日志和工作目录可能包含私有源码与模型思考；运行根目录以 `0700` 权限创建。
+
+<a id="isolation-and-scoring"></a>
+## 隔离与评分
+
+agent 仅挂载自己的工程、全新状态目录和只读评测配置。它可以读取镜像内的运行时/库，使用 `/tmp`、`/run` 和状态目录；无法读取任意宿主文件、原始数据集、其他尝试、宿主凭据或 Docker socket。镜像根目录只读。root 入口安装 IPv4/IPv6 OUTPUT 限制并拒绝外部 DNS，然后在启动 Python 或 DSH 前切换 UID/GID、移除全部 capabilities。DSH 在容器内使用 `danger-full-access`；由 Docker 和防火墙负责隔离。
+
+每次尝试使用独立的内部 Docker 网络。防火墙仅允许回环地址和固定转发服务 IP/端口。转发服务通过每次随机生成的 token 认证，仅接受固定模型接口和已配置模型 ID，拒绝托管联网工具及远程媒体，并且不跟随重定向。真实服务密钥只存在于转发容器中。可选的宿主网络本地转发服务仅接受已配置的本地模型路由，并要求相同随机 token。
+
+`rocq_inspect` 显式接收题目的 Coq 编译参数及 `/work` 工程根目录，因此查询 `/tmp` 下的临时文件时仍保留工程库映射。
+
+预检使用 CoqStoq 的编译参数构建依赖和 admitted 模板。评分阶段禁用网络，只读挂载提交。评分要求陈述/前缀/后缀未变，仅提取最终证明，拒绝 admission、新假设、多次证明闭合和绕过检查的命令，然后在全新原始工程中编译并运行 `coqchk`。提交中其他文件的修改无法影响该工程。数据集已有假设仍被信任；这是编译器/内核检查，不代表数据集没有公理。证明头支持 `Proof.`、`Proof using ... .` 和 `Proof with ... .`。证明命令过滤较保守，可能拒绝少见的合法证明脚本。
+
+<a id="extension-and-checks"></a>
+## 扩展与检查
+
+[datasets.py](datasets.py) 管理 `Dataset` 准备/提示接口和适配器注册表。将来可用 PV-bench 适配器提供公开输入和离线评分元数据，并复用调度、日志、转发、计时和报告。当前安装的评分入口针对 Coq；其他语言还需要对应的离线评分器。不调度或复制任何 PV-bench 题目。
+
+```sh
+python3 -m unittest discover -s Evaluation/tests -v
+python3 -m py_compile Evaluation/*.py
+python3 Evaluation/tests/smoke_recovery.py
+python3 Evaluation/tests/smoke_search_context.py
+python3 Evaluation/tests/smoke_tools.py --id 1 --max-seconds 240
+```
+
+无密钥测试覆盖证明限制、固定上游路由、完整思考/工具日志保留、累计用量、缺失用量处理、本地 token 排除、重复统计及提示一致性。离线 `smoke_recovery.py` 让两个已安装 CLI 连接故意截断响应的模拟上游，检查重试成功且失败步骤的工具未执行；它不调用外部模型。离线 `smoke_search_context.py` 使用仅限测试的小压力阈值强制触发子代理压缩，并验证独立上下文、只读工具和由服务器分配本地输出预算。Docker `probe` 单独验证操作系统隔离。构建日志保留在 `Evaluation/build/`，生成的暂存文件位于 `Evaluation/.cache/`，镜像构建日志位于 `/opt/evaluation/build-logs/`。
+
+`smoke_tools.py` 会调用真实 API 和本地模型。其独立诊断提示要求两个工具均调用成功且证明通过；结果位于 `runs/tools-smoke/`。正式比较评测不使用此诊断提示。

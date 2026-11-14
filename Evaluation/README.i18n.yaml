@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write Evaluation/README.md
+/coqstoq-evaluation:
+  en: 2503feea2914f34a
+  zh: d0065ccba849227e
+/coqstoq-evaluation/summary:
+  en: 174fdd83a995c8bd
+  zh: 72642be2e1b33d77
+/coqstoq-evaluation/contents:
+  en: ca317a61c0c808b9
+  zh: 6900beae7212a9be
+/coqstoq-evaluation/run-an-evaluation:
+  en: 0fc09a7f7f7317f8
+  zh: 894aeb6be16e9d2f
+/coqstoq-evaluation/configuration:
+  en: 24c48ebf4c167f6a
+  zh: f1e98f090c760005
+/coqstoq-evaluation/results-and-logs:
+  en: 70eb283b7cb129a3
+  zh: 2255ae116f52246b
+/coqstoq-evaluation/isolation-and-scoring:
+  en: 14da95c902c47280
+  zh: 2c797a6d683822d6
+/coqstoq-evaluation/extension-and-checks:
+  en: 8daa2946de3c2c7c
+  zh: 5715a36f117a7d33
