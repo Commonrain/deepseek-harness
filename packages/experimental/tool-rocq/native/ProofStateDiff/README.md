@@ -93,6 +93,7 @@ Except for `--help` and `--version`, stdout contains one JSON result; interprete
 | `completedThrough` | Last successfully executed sentence index |
 | `changes` | Optional ordered sentence records containing status, delta, and diagnostics |
 | `initialState` | State before the requested interval, included with sentence or prefix changes |
+| `lastSuccessfulState` | Last valid state before an `EXECUTION_FAILED` error, returned in every history mode |
 | `project`, `toolchain` | Effective project arguments, build switch, and compiler versions |
 
 The four goal lists are `goals`, `unfocusedGoals`, `shelvedGoals`, and `givenUpGoals`. They can overlap. Hypotheses expose `names`, `type`, and optional definition `body`. An open proof with empty lists is different from `state.proof = null` after `Qed.`.
@@ -102,7 +103,7 @@ A delta contains `proofOpened`, `proofClosed`, `added`, `removed`, `updated`, an
 <a id="failures-and-limits"></a>
 ## Failures and limits
 
-The program stops on the first execution failure and returns `EXECUTION_FAILED` with the failed sentence and diagnostics. It does not export a recovery state as a successful after-state. Prefix output ends at that failure, whose delta is `null`; the requested state is unavailable. Parse errors before or at the target are reported separately; parse errors after the target do not invalidate earlier states. A later syntax error can still prevent parsing a construct that encloses the target.
+The program stops on the first execution failure and returns `EXECUTION_FAILED` with the failed sentence and diagnostics. Every history mode also returns the last valid state in `lastSuccessfulState`, including when the failed sentence precedes the query position. This is the state before the failure, not a successful after-state. Prefix output ends at that failure, whose delta is `null`; the requested state is unavailable. Parse errors before or at the target are reported separately; parse errors after the target do not invalidate earlier states. A later syntax error can still prevent parsing a construct that encloses the target.
 
 Exit codes are `0` for success, `2` for invalid input/project/state queries, `3` for a failed execution prefix, `124` for timeout, and `130` for cancellation. Other Rocq failures return `1`; a direct upstream termination preserves its exit code and emits `ROCQ_TERMINATED`, with details on stderr. `--timeout SECONDS` defaults to 60 and covers source loading, initialization, parsing, execution, and snapshot formatting. The Unix timer interrupts OCaml execution; native code that does not respond to interrupts still needs caller-owned process termination. `--max-events N` defaults to 1000000 per parsing/execution operation.
 

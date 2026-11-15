@@ -122,7 +122,8 @@ let run options =
   let error = match !failed with
     | None -> []
     | Some (index, sentence) ->
-        ["error", Errors.to_json {
+        ["lastSuccessfulState", Snapshot.to_json !previous;
+         "error", Errors.to_json {
           code = "EXECUTION_FAILED";
           message = "The file prefix failed to execute; the requested state is unavailable.";
           details = `Assoc ["sentence", sentence_json source index sentence;

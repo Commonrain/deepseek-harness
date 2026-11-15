@@ -158,6 +158,28 @@ class NativeCliTests(unittest.TestCase):
         self.assertIsNone(data["changes"][-1]["delta"])
         self.assertEqual(len(data["changes"]), 3)
 
+    def test_failure_keeps_last_valid_context_in_every_history_mode(self):
+        text = "Lemma failing : forall P : Prop, P -> P.\nProof.\nintros P HP.\nexact 0.\nexact HP.\nQed.\n"
+        for mode in ("none", "sentence", "prefix"):
+            for target in (4, 5):
+                with self.subTest(mode=mode, target=target):
+                    data = self.temporary_query(text, line=target, changes=mode, code=3)
+                    self.assertIsNone(data["state"])
+                    self.assertEqual(data["completedThrough"], 3)
+                    self.assertEqual(data["error"]["details"]["sentence"]["text"], "exact 0.")
+                    goal = data["lastSuccessfulState"]["proof"]["goals"][0]
+                    self.assertEqual(goal["goal"], "P")
+                    self.assertEqual(goal["hypotheses"], [{"names": ["P"], "type": "Prop", "body": None},
+                                                          {"names": ["HP"], "type": "P", "body": None}])
+                    if mode == "none":
+                        self.assertNotIn("changes", data)
+
+    def test_failure_before_a_proof_has_no_invented_goals(self):
+        data = self.temporary_query("Check missing_definition.\nGoal True.\n", line=2, code=3)
+        self.assertEqual(data["completedThrough"], 0)
+        self.assertEqual(data["lastSuccessfulState"], {"proof": None})
+        self.assertIsNone(data["state"])
+
     def test_parallel_tactics_are_rejected_before_spawning_workers(self):
         data = self.temporary_query("Goal True /\\ True.\nProof.\nsplit.\npar: exact I.\nQed.\n",
                                     line=4, column=2, changes="prefix", code=3)
@@ -193,6 +215,7 @@ class NativeCliTests(unittest.TestCase):
     def test_parse_error_is_structured(self):
         data = self.temporary_query("Lemma broken : .\n", column=2, code=2)
         self.assertEqual(data["error"]["code"], "PARSE_ERROR")
+        self.assertNotIn("lastSuccessfulState", data)
 
     def test_parse_error_after_target_does_not_invalidate_earlier_state(self):
         data = self.temporary_query("Goal True.\nexact I.\nQed.\nLemma broken : .\n", line=2, column=2)

@@ -84,6 +84,23 @@ describe('compact Rocq proof reports', () => {
     expect(result).toContain('Current state: State at the requested position is unavailable')
   })
 
+  it.each(['none', 'sentence', 'prefix'] as const)('shows the last valid failure context in %s mode', (mode) => {
+    const good = fixture('identity-sentence')
+    if (good.status !== 'ok') throw new Error('Expected success fixture')
+    const response = parseResponse(JSON.stringify({ schemaVersion: 1, status: 'error', state: null,
+      declaration: good.declaration, lastSuccessfulState: good.state,
+      error: { code: 'EXECUTION_FAILED', message: 'The prefix failed.',
+        details: { sentence: { ...good.sentence, text: 'exact 0.' },
+          diagnostics: [{ severity: 'error', message: 'Expected P, got nat.' }] } },
+    }))
+    const text = renderResponse(response, mode)
+    expect(text).toContain('Last valid state before error:\nP : Prop\nHP : P\n⊢ P')
+    expect(text).toContain('Execution failed: exact 0.')
+    expect(text).toContain('Expected P, got nat.')
+    expect(text).toContain('Current state: State at the requested position is unavailable')
+    expect(text).not.toContain('Current state:\nP : Prop')
+  })
+
   it('rejects missing before-state data from an older native build', () => {
     const good = fixture('identity-sentence')
     const missing = parseResponse(JSON.stringify({ ...good, initialState: undefined }))
@@ -93,6 +110,9 @@ describe('compact Rocq proof reports', () => {
   it('rejects unsupported or malformed process responses', () => {
     expect(() => parseResponse('not-json')).toThrow()
     expect(() => parseResponse('{"schemaVersion":2,"status":"ok"}')).toThrow()
+    expect(() => parseResponse(JSON.stringify({ schemaVersion: 1, status: 'error', state: null,
+      lastSuccessfulState: { proof: {} }, error: { code: 'EXECUTION_FAILED', message: 'Prefix failed.' },
+    }))).toThrow()
   })
 
   it('rejects a delta stream which disagrees with the final state', () => {

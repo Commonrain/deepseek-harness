@@ -120,6 +120,7 @@ describe('inconsistent native histories', () => {
     const unavailable = renderResponse(parseResponse(JSON.stringify({ ...common,
       error: { code: 'FILE_ERROR', message: 'File could not be opened.' } })), 'sentence')
     expect(unavailable).not.toContain('Initial state:')
+    expect(unavailable).not.toContain('Last valid state before error:')
     expect(unavailable).toContain('File could not be opened.')
   })
 

@@ -161,7 +161,7 @@ export function diagnosticText(message: string): string {
  * Format one query as initial state, executed sentences with changes, and current state.
  * @param response - Validated native response.
  * @param mode - Requested amount of history.
- * @returns Plain model-facing text without backend JSON or goal ids.
+ * @returns Plain model-facing text, including the last valid state on execution failure when available, without backend JSON or goal ids.
  * @throws If the native delta stream cannot reconstruct its declared final state.
  */
 export function renderResponse(response: RocqBackendResponse, mode: RocqChanges): string {
@@ -201,8 +201,11 @@ export function renderResponse(response: RocqBackendResponse, mode: RocqChanges)
       lines.push(`Execution failed: ${response.error.details.sentence.text}`)
     }
     lines.push(...diagnostics(response.error.details?.diagnostics ?? []), ...diagnostics(response.diagnostics ?? []))
-    lines.push(`Error: ${diagnosticText(response.error.message)}`, '',
-      'Current state: State at the requested position is unavailable; execution stopped.')
+    lines.push(`Error: ${diagnosticText(response.error.message)}`, '')
+    if (response.lastSuccessfulState) {
+      lines.push('Last valid state before error:', ...stateLines(response.lastSuccessfulState), '')
+    }
+    lines.push('Current state: State at the requested position is unavailable; execution stopped.')
   } else {
     if (mode === 'none') lines.push(`Sentence: ${response.sentence.text}`, '')
     if (mode !== 'none' && previous && observable(previous) !== observable(response.state)) {

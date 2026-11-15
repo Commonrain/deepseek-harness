@@ -47,9 +47,10 @@ const common = z.object({ schemaVersion: z.literal(1), sentence: sentence.option
   initialState: state.nullable().optional(), changes: z.array(record).optional(), diagnostics: z.array(diagnostic).optional() })
 const response = z.discriminatedUnion('status', [
   common.extend({ status: z.literal('ok'), sentence, declaration, state }),
-  common.extend({ status: z.literal('error'), state: z.null(), error: z.object({ code: z.string(), message: z.string(),
-    details: z.object({ sentence: sentence.optional(), diagnostics: z.array(diagnostic).optional() }).nullable().optional(),
-  }) }),
+  common.extend({ status: z.literal('error'), state: z.null(),
+    lastSuccessfulState: state.optional(), error: z.object({ code: z.string(), message: z.string(),
+      details: z.object({ sentence: sentence.optional(), diagnostics: z.array(diagnostic).optional() }).nullable().optional(),
+    }) }),
 ])
 
 /** Printable proof state admitted from the native process. */

@@ -219,9 +219,14 @@ describe('rocq_inspect through real Loader composition', () => {
       }
     }
     const failureFile = fileURLToPath(new URL('../native/ProofStateDiff/tests/fixtures/Failure.v', import.meta.url))
-    const failed = await call({ file: failureFile, line: 4, column: 4, changes: 'prefix' })
-    expect(failed.isError).toBe(true)
-    expect(failed.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_EXECUTION_FAILED' })
+    for (const changes of ['none', 'sentence', 'prefix']) {
+      const failed = await call({ file: failureFile, line: 4, column: 4, changes })
+      expect(failed.isError).toBe(true)
+      expect(failed.error?.info).toEqual({ name: 'RocqProcessError', code: 'ROCQ_EXECUTION_FAILED' })
+      const text = failed.content[0]?.type === 'text' ? failed.content[0].text : undefined
+      expect(text).toContain('Last valid state before error:\n⊢ True')
+      expect(text).toContain('State at the requested position is unavailable')
+    }
   })
 
 })

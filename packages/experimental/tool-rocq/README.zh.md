@@ -69,7 +69,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-`rocq_inspect` 接受 `file`、从一开始的 `line` 和按 Unicode 标量计数的 `column`，以及可选的 `changes: none | sentence | prefix`，默认为 `sentence`。报告以英文标签和消息显示命题、初始状态、执行语句及其可观察变化和当前状态。源码文本和证明器诊断保持原文。前缀中的无变化步骤会计数并折叠。失败报告指出失败语句，并说明请求的状态何时不可用。失败查询设置 `isError: true`；Session 日志通过带 `ROCQ_` 前缀的错误码保留失败类别。后端 JSON、goal id、字节偏移和工具链元数据不进入报告。
+`rocq_inspect` 接受 `file`、从一开始的 `line` 和按 Unicode 标量计数的 `column`，以及可选的 `changes: none | sentence | prefix`，默认为 `sentence`。报告以英文标签和消息显示命题、初始状态、执行语句及其可观察变化和当前状态。源码文本和证明器诊断保持原文。前缀中的无变化步骤会计数并折叠。失败报告指出失败语句；所有历史模式都会在可用时显示执行错误前的最后有效状态，并将它与选中语句执行后不可用的状态明确区分。失败查询设置 `isError: true`；Session 日志通过带 `ROCQ_` 前缀的错误码保留失败类别。后端 JSON、goal id、字节偏移和工具链元数据不进入报告。
 
 #### Token 影响
 

@@ -14,7 +14,7 @@ opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUI
 pnpm run build
 ```
 
-The [native backend instructions](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.md) cover other switches and versions. DSH's build compiles the TypeScript adapter; it does not rebuild the OCaml executable. Rebuild the native executable after changing its source, including the single-sentence `initialState` output used by this adapter.
+The [native backend instructions](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.md) cover other switches and versions. DSH's build compiles the TypeScript adapter; it does not rebuild the OCaml executable. Rebuild the native executable after changing its source, including the `initialState` and `lastSuccessfulState` snapshots used by this adapter.
 
 ## Start DSH with the tool
 
@@ -40,6 +40,6 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 
 ## Choose the amount of history
 
-The model passes file, line, and column; lines and Unicode-scalar columns start at one. `changes` defaults to `sentence`, which includes the state before that sentence, its changes, and the current state. `prefix` includes changes from the beginning of the file through that sentence. `none` reports only the selected sentence and current state. In `prefix` mode, unchanged proof-state steps are folded with a count; single-sentence mode always displays the selected sentence. Warnings and errors remain visible.
+The model passes file, line, and column; lines and Unicode-scalar columns start at one. `changes` defaults to `sentence`, which includes the state before that sentence, its changes, and the current state. `prefix` includes changes from the beginning of the file through that sentence. On success, `none` reports only the selected sentence and current state. On execution failure, all modes include the last valid state before the error when available; the requested after-state remains unavailable. In `prefix` mode, unchanged proof-state steps are folded with a count; single-sentence mode always displays the selected sentence. Warnings and errors remain visible.
 
 Each query uses the configured environment and reads the file currently on disk. `_RocqProject`/`_CoqProject` discovery and installed dependencies are handled by the native backend. Adjust `binary`, `opamSwitch`, and any `projectRoot`/`coqArgs` configuration together when selecting another environment. See the [adapter reference](../../../packages/experimental/tool-rocq/README.md) for bounds, cancellation, failures, and limitations.

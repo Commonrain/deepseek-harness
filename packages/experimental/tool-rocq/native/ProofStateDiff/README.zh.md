@@ -93,6 +93,7 @@ Switch 中安装的依赖由 Coq/Rocq 在运行时加载，包括原生插件；
 | `completedThrough` | 最后一条成功执行的句子序号 |
 | `changes` | 可选的有序句子记录，包含状态、delta 和诊断 |
 | `initialState` | 请求区间执行前的状态，在单句或前缀变化模式下返回 |
+| `lastSuccessfulState` | 发生 `EXECUTION_FAILED` 时失败前最后有效的状态，所有历史模式均返回 |
 | `project`、`toolchain` | 实际工程参数、构建 switch 和编译器版本 |
 
 四组目标列表分别是 `goals`、`unfocusedGoals`、`shelvedGoals` 和 `givenUpGoals`，它们可能重叠。假设提供 `names`、`type` 和可选的定义体 `body`。列表为空的活动证明与 `Qed.` 后的 `state.proof = null` 不同。
@@ -102,7 +103,7 @@ Delta 包含 `proofOpened`、`proofClosed`、`added`、`removed`、`updated` 和
 <a id="failures-and-limits"></a>
 ## 失败与限制
 
-程序在第一次执行失败时停止，返回 `EXECUTION_FAILED`、失败句子和诊断，不会把恢复状态作为成功的 after 状态导出。前缀输出止于该错误，其 delta 为 `null`；请求的状态不可用。目标之前或目标处的解析错误单独报告；目标之后的解析错误不使之前的状态失效。不过，后面的语法错误仍可能使包含目标的整个语法结构无法解析。
+程序在第一次执行失败时停止，返回 `EXECUTION_FAILED`、失败句子和诊断。所有历史模式还会通过 `lastSuccessfulState` 返回最后有效状态，即使失败语句位于查询位置之前；它是失败前的状态，不代表执行后的成功状态。前缀输出止于该错误，其 delta 为 `null`；请求的状态不可用。目标之前或目标处的解析错误单独报告；目标之后的解析错误不使之前的状态失效。不过，后面的语法错误仍可能使包含目标的整个语法结构无法解析。
 
 退出码：`0` 表示成功，`2` 表示无效输入、工程或状态查询，`3` 表示执行前缀失败，`124` 表示超时，`130` 表示取消。其他 Rocq 错误返回 `1`；上游直接退出时保留其退出码，并输出 `ROCQ_TERMINATED`，详情位于 stderr。`--timeout SECONDS` 默认 60，覆盖源码读取、初始化、解析、执行和快照格式化。Unix 定时器可中断 OCaml 执行；不响应中断的原生代码仍需调用方终止进程。`--max-events N` 默认 1000000，分别限制解析和执行操作。
 

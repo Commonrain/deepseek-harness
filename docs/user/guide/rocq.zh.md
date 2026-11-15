@@ -14,7 +14,7 @@ opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUI
 pnpm run build
 ```
 
-[原生后端说明](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.zh.md)覆盖其他 switch 和版本。DSH 构建会编译 TypeScript 适配层，不会重编 OCaml 可执行文件。修改原生源码后需要重编，其中包括本适配层使用的单句 `initialState` 输出。
+[原生后端说明](../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.zh.md)覆盖其他 switch 和版本。DSH 构建会编译 TypeScript 适配层，不会重编 OCaml 可执行文件。修改原生源码后需要重编，其中包括本适配层使用的 `initialState` 和 `lastSuccessfulState` 状态快照。
 
 ## 启动带工具的 DSH
 
@@ -40,6 +40,6 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 
 ## 选择历史范围
 
-模型传入文件、行、列；行和按 Unicode 标量计数的列从一开始。`changes` 默认为 `sentence`，包含该句执行前的状态、变化和当前状态。`prefix` 包含从文件开头到该句的变化。`none` 仅报告选中语句和当前状态。`prefix` 模式折叠证明状态无变化的步骤并注明数量；单句模式始终显示选中的语句。警告和错误保持可见。
+模型传入文件、行、列；行和按 Unicode 标量计数的列从一开始。`changes` 默认为 `sentence`，包含该句执行前的状态、变化和当前状态。`prefix` 包含从文件开头到该句的变化。成功时，`none` 仅报告选中语句和当前状态。执行失败时，所有模式都会在可用时返回错误前的最后有效状态；请求的执行后状态仍不可用。`prefix` 模式折叠证明状态无变化的步骤并注明数量；单句模式始终显示选中的语句。警告和错误保持可见。
 
 每次查询使用配置的环境，读取当前磁盘上的文件。原生后端负责发现 `_RocqProject`/`_CoqProject` 以及加载已安装的依赖。选择其他环境时，应一起调整 `binary`、`opamSwitch` 和所需的 `projectRoot`/`coqArgs` 配置。边界限制、取消、失败和已知限制参见[适配层参考](../../../packages/experimental/tool-rocq/README.zh.md)。

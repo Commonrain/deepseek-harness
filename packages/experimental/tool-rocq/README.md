@@ -69,7 +69,7 @@ Each call owns a managed process range, deadline, and cancellation. Plugin unloa
 
 #### What the model sees
 
-`rocq_inspect` accepts `file`, one-based `line` and Unicode-scalar `column`, and optional `changes: none | sentence | prefix`. The default is `sentence`. Reports use English labels and messages for the proposition, initial state, executed sentences and observed changes, and current state. Source text and prover diagnostics are preserved. Unchanged prefix steps are counted and folded. Failure reports identify the failed sentence and explain when the requested state is unavailable. Failed queries set `isError: true`; Session logs retain the failure identity with a `ROCQ_` error code. Backend JSON, goal ids, byte offsets, and toolchain metadata do not enter the report.
+`rocq_inspect` accepts `file`, one-based `line` and Unicode-scalar `column`, and optional `changes: none | sentence | prefix`. The default is `sentence`. Reports use English labels and messages for the proposition, initial state, executed sentences and observed changes, and current state. Source text and prover diagnostics are preserved. Unchanged prefix steps are counted and folded. Failure reports identify the failed sentence and, in every history mode, show the last valid state before an execution error when available. That state is labeled separately from the unavailable state after the requested sentence. Failed queries set `isError: true`; Session logs retain the failure identity with a `ROCQ_` error code. Backend JSON, goal ids, byte offsets, and toolchain metadata do not enter the report.
 
 #### Token effect
 
