@@ -1,14 +1,15 @@
-# CoqStoq 评测
+# 证明生成评测
 
 [English](README.md) | 中文
 
 ## 概述
 
-比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。目前只实现 CoqStoq；PV-bench 仅作为 Docker 隔离实现的参考。
+比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。适配器支持 CoqStoq 和 PV-bench T3/Rocq，共用隔离、计时、日志和 API 统计。
 
 ## 目录
 
 - [运行评测](#run-an-evaluation)
+- [PV-bench T3](#pv-bench-t3)
 - [配置](#configuration)
 - [结果与日志](#results-and-logs)
 - [隔离与评分](#isolation-and-scoring)
@@ -34,13 +35,34 @@ python3 Evaluation/run.py run --config Evaluation/config.local.json --ids 1 2 3 
 
 若其他 checkout 已安装相同 lockfile 的依赖，可为 `build` 添加 `--dependencies-from /path/to/checkout`。镜像仍然重新构建当前 checkout 的源码。`prepare --ids 1` 仅验证指定拷贝脚本，输出保留在 `/tmp` 下的题目位置。`probe` 不调用推理接口，验证实际 agent 的 UID、文件系统挂载、capabilities、DNS、直接外连及转发服务的接口限制。
 
+<a id="pv-bench-t3"></a>
+## PV-bench T3
+
+使用 [config.pvbench.example.json](config.pvbench.example.json) 对接 `/data2/zjy/Research/PV-bench`。PV-bench 需要 Coq 8.20.1，因此使用与 CoqStoq 分开的镜像和 opam switch。独立的 `pvbench-dsh` switch 包含原生检查工具所需的库，不修改已有的 `pvbench` switch。其他机器可按以下方式准备：
+
+```sh
+opam switch create pvbench-dsh ocaml-base-compiler.4.14.2 --no-switch --yes
+opam install --switch=pvbench-dsh coq.8.20.1 base lsp.1.25.0 ppx_import ppx_sexp_conv ppx_yojson_conv ppx_optcomp uutf yojson sel sexplib --yes
+python3 Evaluation/run.py build --config Evaluation/config.pvbench.example.json --dependencies-from "$PWD"
+python3 Evaluation/run.py prepare --config Evaluation/config.pvbench.example.json
+python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
+./Evaluation/run_pvbench.sh --cases P001_1102A_integer_sequence_dividing --repeats 3 --max-seconds 3600
+```
+
+只有最后一条命令会调用模型。`--cases` 接受多个相对 benchmarks 的完整路径或唯一目录名。默认运行两组；可用 `--variants native` 或 `--variants tools` 选择一组。设置 `PVBENCH_CONFIG` 可指定修改后的 JSON 配置；默认每容器 8 CPU、16 GiB 内存、agent 时限 3600 秒，每组重复三次。每题每组每次重复使用独立的工作区和状态目录。结果位于 `Evaluation/runs/pvbench/`；token 统计仅包含 DeepSeek API 请求。
+
+适配器从 `VC_Correct` 提取必须完成的目标，再减去固定 `proof_auto` 已提供的声明。它重新生成空白证明槽，不复制参考证明正文、人工 Ltac/Tactic Notation、辅助证明引理、拆分目标的证明脚本或手工证明注释。生成目标及其拆分目标的定义仍然保留。仅提供显式工程依赖、题面、C 程序、带注释 C 和固定 QCP 库。固定的 `spec_lib`、`helper_lib`、`proof_lib`、策略库及 QCP 自动结果仍是受信任的 benchmark 输入。
+
+在题目中运行 `bash check.sh --partial` 获取中间反馈；仅此模式允许尚未填完的 admitted 槽。`bash check.sh` 和最终离线评分要求全部剩余槽完成、固定文件及陈述不变、全新编译所有题目模块和 `goal_check`，并对提交和检查模块运行 `coqchk`。忽略候选遗留的编译产物。允许在槽内编写局部 tactic 和 `assert`；拒绝新增顶层声明或绕过检查。预检在 agent 计时前构建本地依赖，供直接运行 `coqc` 和 `rocq_inspect` 使用。此协议按必须完成的剩余义务计数，不把人工答案里的每个辅助引理都算成题目。
+
 <a id="configuration"></a>
 ## 配置
 
-通过被忽略的 `config.local.json` 修改 [config.example.json](config.example.json) 中的设置。CLI 可覆盖 `ids`、`repeats`、`max_seconds` 和 `variants`。环境变量 `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`STRATA_BASE_URL` 和 `STRATA_MODEL` 覆盖对应 JSON 字段。官方 DeepSeek Chat Completions 地址会规范化为同一服务的 `/anthropic` Messages 根地址；自定义服务必须支持 Messages。不挂载个人 DSH 设置、凭据存储或宿主主目录。
+通过被忽略的 `config.local.json` 修改 [config.example.json](config.example.json) 中的设置。CLI 可覆盖 `ids`、`cases`、`repeats`、`max_seconds` 和 `variants`。环境变量 `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`STRATA_BASE_URL` 和 `STRATA_MODEL` 覆盖对应 JSON 字段。官方 DeepSeek Chat Completions 地址会规范化为同一服务的 `/anthropic` Messages 根地址；自定义服务必须支持 Messages。不挂载个人 DSH 设置、凭据存储或宿主主目录。
 
 | 字段 | 含义 |
 |---|---|
+| `dataset`, `pvbench_path`, `cases` | `coqstoq` 或 `pvbench`；PV-bench 仓库和所选 T3 题目 |
 | `coqstoq_path`, `copy_script`, `python` | 数据集根目录、指定的最小拷贝脚本及宿主 Python 可执行文件 |
 | `opam_switch` | 准备阶段使用并复制进镜像的现有 switch；修改后需要重新构建 |
 | `split`, `ids` | `test`、`validation` 或 `cutoff`；ID 是从零开始的 CoqStoq 定理索引 |
@@ -59,12 +81,12 @@ python3 Evaluation/run.py run --config Evaluation/config.local.json --ids 1 2 3 
 
 本地默认配置与 [Strata 示例](../apps/cli/config/examples/proof-search-strata.patch.yml) 一致：`http://127.0.0.1:8080/v1` 和 `qwen3.8-flash-next-iq3_s`。受限的转发容器使用宿主网络访问只监听宿主回环地址的服务。agent 不使用宿主网络。非回环的本地模型地址由固定上游转发服务直接访问。
 
-使用 `--variants native` 或 `--variants tools` 单独运行一组。两组共用 [datasets.py](datasets.py) 中的主要任务提示；只有 `tools` 追加两个工具的说明，并要求首次 Coq 编译错误后、再次编辑或编译前调用 `rocq_inspect`。提示包含按位置调用的示例；若检查本身失败，允许退回编译器反馈。搜索 preset 使用工具自带的只读 guard，仅允许 `read`、`grep`、`glob` 和结构化报告。每次检索仅接收自包含的任务，不复制主代理历史。DSH 默认自动压缩会通过子代理使用的模型汇总其逐渐增长的历史。未显式限制搜索输出时，转发服务会从本地请求中省略 SDK 估算的 `max_tokens`/`max_completion_tokens`，让 Strata 根据精确分词后的输入分配输出空间。DeepSeek API 请求保留原始预算。当前本地服务报告 131072 token 窗口；`local_context_window` 应与实际服务容量一致。两组都禁用通用委派工具和 Web 工具。比较也包含发布版本与当前 checkout 的其他差异，无法单独确定两个工具的因果影响。
+使用 `--variants native` 或 `--variants tools` 单独运行一组。两组共用对应数据集适配器中的主要任务提示；只有 `tools` 追加两个工具的说明，并要求首次 Coq 编译错误后、再次编辑或编译前调用 `rocq_inspect`。提示包含按位置调用的示例；若检查本身失败，允许退回编译器反馈。搜索 preset 使用工具自带的只读 guard，仅允许 `read`、`grep`、`glob` 和结构化报告。每次检索仅接收自包含的任务，不复制主代理历史。DSH 默认自动压缩会通过子代理使用的模型汇总其逐渐增长的历史。未显式限制搜索输出时，转发服务会从本地请求中省略 SDK 估算的 `max_tokens`/`max_completion_tokens`，让 Strata 根据精确分词后的输入分配输出空间。DeepSeek API 请求保留原始预算。当前本地服务报告 131072 token 窗口；`local_context_window` 应与实际服务容量一致。两组都禁用通用委派工具和 Web 工具。比较也包含发布版本与当前 checkout 的其他差异，无法单独确定两个工具的因果影响。
 
 <a id="results-and-logs"></a>
 ## 结果与日志
 
-每次命令创建唯一运行目录，不覆盖已有结果。每次尝试位于 `<id>/<variant>/<repeat>/`；`inputs/<id>/` 保留原始题目、元数据、准备日志和编译预检日志。
+每次命令创建唯一运行目录，不覆盖已有结果。每次尝试位于 `<id>/<variant>/<repeat>/`（PV-bench 用相对题目路径作为 ID）；`inputs/<id>/` 保留原始题目、元数据、准备日志和编译预检日志。
 
 | 文件 | 内容 |
 |---|---|
@@ -98,12 +120,12 @@ agent 仅挂载自己的工程、全新状态目录和只读评测配置。它�
 
 `rocq_inspect` 显式接收题目的 Coq 编译参数及 `/work` 工程根目录，因此查询 `/tmp` 下的临时文件时仍保留工程库映射。
 
-预检使用 CoqStoq 的编译参数构建依赖和 admitted 模板。评分阶段禁用网络，只读挂载提交。评分要求陈述/前缀/后缀未变，仅提取最终证明，拒绝 admission、新假设、多次证明闭合和绕过检查的命令，然后在全新原始工程中编译并运行 `coqchk`。提交中其他文件的修改无法影响该工程。允许通过 `Require` 导入原始工程模块与 switch 已安装的库。这些源码和库中的已有假设仍被信任；这是编译器/内核检查，不代表数据集没有公理。证明头支持 `Proof.`、`Proof using ... .` 和 `Proof with ... .`。证明命令过滤较保守，可能拒绝少见的合法证明脚本。
+对于 CoqStoq，预检使用数据集的编译参数构建依赖和 admitted 模板。评分阶段禁用网络，只读挂载提交。评分要求陈述/前缀/后缀未变，仅提取最终证明，拒绝 admission、新假设、多次证明闭合和绕过检查的命令，然后在全新原始工程中编译并运行 `coqchk`。提交中其他文件的修改无法影响该工程。允许通过 `Require` 导入原始工程模块与 switch 已安装的库。这些源码和库中的已有假设仍被信任；这是编译器/内核检查，不代表数据集没有公理。证明头支持 `Proof.`、`Proof using ... .` 和 `Proof with ... .`。证明命令过滤较保守，可能拒绝少见的合法证明脚本。
 
 <a id="extension-and-checks"></a>
 ## 扩展与检查
 
-[datasets.py](datasets.py) 管理 `Dataset` 准备/提示接口和适配器注册表。将来可用 PV-bench 适配器提供公开输入和离线评分元数据，并复用调度、日志、转发、计时和报告。当前安装的评分入口针对 Coq；其他语言还需要对应的离线评分器。不调度或复制任何 PV-bench 题目。
+[datasets.py](datasets.py) 管理 `Dataset` 准备/提示接口和适配器注册表；[pvbench.py](pvbench.py) 管理 PV-bench 题目准备，[pvbench_grade.py](pvbench_grade.py) 管理其离线评分。其他数据集实现此接口并提供离线评分器，即可复用调度、转发、计时、日志和报告。暂未实现 Lean T3 或 PV-bench T1/T2。
 
 ```sh
 python3 -m unittest discover -s Evaluation/tests -v

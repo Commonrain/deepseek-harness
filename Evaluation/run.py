@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, prepare, probe, and run reproducible CoqStoq comparisons."""
+"""Build, prepare, probe, and run reproducible CoqStoq and PV-bench proof comparisons."""
 from __future__ import annotations
 
 import argparse
@@ -15,20 +15,21 @@ def main():
     parser.add_argument("action", choices=["build", "prepare", "probe", "run"])
     parser.add_argument("--config", type=Path, default=HERE / "config.example.json")
     parser.add_argument("--ids", type=int, nargs="+")
+    parser.add_argument("--cases", nargs="+", help="PV-bench relative case paths or unique problem names")
     parser.add_argument("--repeats", type=int)
     parser.add_argument("--max-seconds", type=int)
     parser.add_argument("--variants", choices=["native", "tools"], nargs="+")
     parser.add_argument("--dependencies-from", type=Path, help="Reuse node_modules from a checkout with an identical lockfile")
     args = parser.parse_args()
-    config = load_config(args.config, {k: getattr(args, k) for k in ("ids", "repeats", "max_seconds", "variants")})
+    config = load_config(args.config, {k: getattr(args, k) for k in ("ids", "cases", "repeats", "max_seconds", "variants")})
     if args.action == "build":
         from build import build
         build(config, args.dependencies_from)
     elif args.action == "prepare":
         from datasets import DATASETS
         import tempfile
-        for theorem_id in config["ids"]:
-            destination = Path(tempfile.mkdtemp(prefix=f"coqstoq-{theorem_id}-", dir="/tmp")) / "inputs"
+        for theorem_id in (config["cases"] if config["dataset"] == "pvbench" else config["ids"]):
+            destination = Path(tempfile.mkdtemp(prefix=f"{config['dataset']}-{str(theorem_id).split('/')[-1]}-", dir="/tmp")) / "inputs"
             metadata = DATASETS[config["dataset"]].prepare(config, theorem_id, destination)
             print(f"id={theorem_id} target={metadata['target']} compile_args={metadata['compile_args']}")
             print(f"Prepared task: {destination}")

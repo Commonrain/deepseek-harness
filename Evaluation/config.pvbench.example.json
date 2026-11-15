@@ -1,0 +1,42 @@
+{
+  "dataset": "pvbench",
+  "coqstoq_path": "/data2/zjy/Research/CoqStoq/CoqStoq",
+  "copy_script": "/data2/zjy/Research/ProofAgent/scripts/coqstoq_minimal_copy.py",
+  "python": "python3",
+  "opam_switch": "pvbench-dsh",
+  "split": "test",
+  "ids": [
+    1
+  ],
+  "repeats": 3,
+  "variants": [
+    "native",
+    "tools"
+  ],
+  "max_seconds": 3600,
+  "setup_seconds": 3600,
+  "grade_seconds": 1800,
+  "image": "dsh-pvbench:local",
+  "base_image": "node:24-bookworm-slim",
+  "npm_version": "0.2.1-rc.5",
+  "model": "deepseek-flash",
+  "deepseek_base_url": "https://api.deepseek.com/anthropic",
+  "reasoning_effort": "high",
+  "max_output_tokens": null,
+  "local_base_url": "http://127.0.0.1:8080/v1",
+  "local_model": "qwen3.8-flash-next-iq3_s",
+  "local_context_window": 131072,
+  "search_timeout_seconds": null,
+  "cpus": 8,
+  "memory": "16g",
+  "pids_limit": 512,
+  "output": "Evaluation/runs/pvbench",
+  "search_max_output_tokens": null,
+  "search_max_calls": null,
+  "search_max_results": null,
+  "request_max_retries": 5,
+  "pvbench_path": "/data2/zjy/Research/PV-bench",
+  "cases": [
+    "Codeforces/examples_shard00/P001_1102A_integer_sequence_dividing"
+  ]
+}

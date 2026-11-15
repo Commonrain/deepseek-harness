@@ -15,6 +15,10 @@ ENV OPAM_SWITCH_PREFIX=${COQ_PREFIX} \
     PATH=${COQ_PREFIX}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CAML_LD_LIBRARY_PATH=${COQ_PREFIX}/lib/stublibs:${COQ_PREFIX}/lib/ocaml/stublibs \
     OCAML_TOPLEVEL_PATH=${COQ_PREFIX}/lib/toplevel
+COPY backend /opt/qcp/Rocq
+RUN if [ -f /opt/qcp/Rocq/Makefile ]; then \
+      cd /opt/qcp/Rocq && make depend && make -j8; \
+    fi
 COPY project /opt/project
 WORKDIR /opt/project
 RUN if [ ! -d node_modules/.pnpm ]; then pnpm install --frozen-lockfile; fi

@@ -34,5 +34,7 @@
   "search_max_output_tokens": null,
   "search_max_calls": null,
   "search_max_results": null,
-  "request_max_retries": 5
+  "request_max_retries": 5,
+  "pvbench_path": "/data2/zjy/Research/PV-bench",
+  "cases": []
 }

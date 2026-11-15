@@ -2,27 +2,30 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write Evaluation/README.md
-/coqstoq-evaluation:
-  en: 2503feea2914f34a
-  zh: d0065ccba849227e
-/coqstoq-evaluation/summary:
-  en: 174fdd83a995c8bd
-  zh: 72642be2e1b33d77
-/coqstoq-evaluation/contents:
-  en: ca317a61c0c808b9
-  zh: 6900beae7212a9be
-/coqstoq-evaluation/run-an-evaluation:
-  en: 0fc09a7f7f7317f8
-  zh: 894aeb6be16e9d2f
-/coqstoq-evaluation/configuration:
-  en: 24c48ebf4c167f6a
-  zh: f1e98f090c760005
-/coqstoq-evaluation/results-and-logs:
-  en: 70eb283b7cb129a3
-  zh: 2255ae116f52246b
-/coqstoq-evaluation/isolation-and-scoring:
-  en: 4b866e6a97688f8b
-  zh: 851038e904f064cd
-/coqstoq-evaluation/extension-and-checks:
-  en: 8daa2946de3c2c7c
-  zh: 5715a36f117a7d33
+/proof-generation-evaluation:
+  en: 820c47c23f1de74f
+  zh: 5f10461fa4e37885
+/proof-generation-evaluation/summary:
+  en: 8826847ea2e11c1e
+  zh: a245d0736d04dd5e
+/proof-generation-evaluation/contents:
+  en: 605c98d766a2e636
+  zh: 6a96ccb11e219434
+/proof-generation-evaluation/run-an-evaluation:
+  en: 86928e72c49e3895
+  zh: 9b2ba816560d5a46
+/proof-generation-evaluation/pv-bench-t3:
+  en: 811079d870e7a4da
+  zh: 8a8b4a7abbda8d89
+/proof-generation-evaluation/configuration:
+  en: 71f4fc260e3a69f9
+  zh: ff7bed2c32d67052
+/proof-generation-evaluation/results-and-logs:
+  en: b7a1eac2f1c1aa11
+  zh: 514a51d001410df4
+/proof-generation-evaluation/isolation-and-scoring:
+  en: 6a682251a6f7ab03
+  zh: d7612f3ee645b462
+/proof-generation-evaluation/extension-and-checks:
+  en: 847b3527948034a3
+  zh: bec10a43d3a886b8

@@ -64,15 +64,16 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
                 "local_model": config["local_model"],
                 "local_server_output_budget": config["search_max_output_tokens"] is None, "upstream_timeout": config["max_seconds"] + 30}
     write_json(attempt / "relay-config/settings.json", settings)
+    write_json(attempt / "config/task.json", metadata)
     write_json(attempt / "config/patch.json", patch(config, variant, templates, metadata["compile_args"]))
-    prompt = DATASETS[config["dataset"]].prompt(metadata, variant)
+    prompt = "" if probe else DATASETS[config["dataset"]].prompt(metadata, variant)
     (attempt / "prompt.txt").write_text(prompt)
     write_json(attempt / "config/runtime.json", {"variant": variant, "prompt": prompt,
                "max_seconds": config["max_seconds"], "probe": probe})
     identity = uuid.uuid4().hex[:16]
     network, relay, agent = ("dsh-eval-net-" + identity, "dsh-eval-relay-" + identity, "dsh-eval-agent-" + identity)
     local_bridge = "dsh-eval-local-" + identity
-    result = {"variant": variant, "id": metadata["id"], "split": config["split"], "attempt": str(attempt),
+    result = {"variant": variant, "id": metadata["id"], "split": metadata.get("split", config["split"]), "dataset": config["dataset"], "attempt": str(attempt),
               "status": "error", "agent_seconds": None, "agent_timeout": False}
     env = os.environ.copy()
     for name in ("HTTP_PROXY", "HTTPS_PROXY"):
@@ -226,14 +227,14 @@ def run(config: dict, probe=False) -> Path:
     (root / "versions.json").write_text(image_file(config, "versions.json"))
     templates = json.loads(image_file(config, "tools-template.json"))
     results = []
-    for theorem_id in ([0] if probe else config["ids"]):
+    for theorem_id in ([0] if probe else (config["cases"] if config["dataset"] == "pvbench" else config["ids"])):
         inputs = root / f"inputs/{theorem_id}"
         if probe:
             inputs.mkdir(parents=True)
             (inputs / "workspace").mkdir()
             metadata = {"id": 0, "compile_args": [], "target": "Probe.v", "check_command": ["coqc", "Probe.v"]}
         else:
-            print(f"Preparing {config['split']}:{theorem_id} (agent timer has not started)", flush=True)
+            print(f"Preparing {config['dataset']}:{theorem_id} (agent timer has not started)", flush=True)
             metadata = DATASETS[config["dataset"]].prepare(config, theorem_id, inputs)
             if verify_job(config, inputs, inputs / "workspace", inputs, "preflight"):
                 raise RuntimeError(f"Compiler preflight failed: {inputs / 'preflight.log'}")

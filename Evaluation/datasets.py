@@ -29,7 +29,7 @@ Additional tools:
 class Dataset(Protocol):
     """A prepared inputs directory contains only public task data and a pristine workspace."""
 
-    def prepare(self, config: dict, theorem_id: int, destination: Path) -> dict: ...
+    def prepare(self, config: dict, theorem_id: int | str, destination: Path) -> dict: ...
 
     def prompt(self, metadata: dict, variant: str) -> str: ...
 
@@ -122,7 +122,9 @@ def prepare_worker(config: dict, theorem_id: int, destination: Path) -> None:
     write_json(destination / "metadata.json", metadata)
 
 
-DATASETS: dict[str, Dataset] = {"coqstoq": CoqStoq()}
+from pvbench import PVBench
+
+DATASETS: dict[str, Dataset] = {"coqstoq": CoqStoq(), "pvbench": PVBench()}
 
 if __name__ == "__main__":
     if len(sys.argv) != 5 or sys.argv[1] != "--worker":

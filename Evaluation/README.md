@@ -1,14 +1,15 @@
-# CoqStoq evaluation
+# Proof generation evaluation
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Compare a pinned npm DSH release (`native`) with the current source build plus `rocq_inspect` and `proof_search` (`tools`). Each attempt starts with a fresh minimal project and DSH home. Results retain proof checks, agent duration, API usage, reasoning, tool calls, and complete session files. Only CoqStoq is implemented; PV-bench supplies the Docker isolation reference.
+Compare a pinned npm DSH release (`native`) with the current source build plus `rocq_inspect` and `proof_search` (`tools`). Each attempt starts with a fresh minimal project and DSH home. Results retain proof checks, agent duration, API usage, reasoning, tool calls, and complete session files. Adapters support CoqStoq and PV-bench T3/Rocq with the same isolation, timing, logs, and API accounting.
 
 ## Contents
 
 - [Run an evaluation](#run-an-evaluation)
+- [PV-bench T3](#pv-bench-t3)
 - [Configuration](#configuration)
 - [Results and logs](#results-and-logs)
 - [Isolation and scoring](#isolation-and-scoring)
@@ -34,13 +35,34 @@ The build copies the selected opam prefix, builds DSH with `build:artifacts` fol
 
 To reuse installed dependencies from another checkout with an identical lockfile, add `--dependencies-from /path/to/checkout` to `build`. The image still rebuilds the current checkout's source. `prepare --ids 1` exercises only the supplied copy script and prints the retained `/tmp` task location. `probe` makes no inference requests and tests the actual agent UID, filesystem mounts, capabilities, DNS, direct egress, and relay endpoint restrictions.
 
+<a id="pv-bench-t3"></a>
+## PV-bench T3
+
+Use [config.pvbench.example.json](config.pvbench.example.json) for the checkout at `/data2/zjy/Research/PV-bench`. PV-bench needs Coq 8.20.1; its image and opam switch are separate from CoqStoq. The isolated `pvbench-dsh` switch includes the native inspection libraries without changing the existing `pvbench` switch. To provision another host:
+
+```sh
+opam switch create pvbench-dsh ocaml-base-compiler.4.14.2 --no-switch --yes
+opam install --switch=pvbench-dsh coq.8.20.1 base lsp.1.25.0 ppx_import ppx_sexp_conv ppx_yojson_conv ppx_optcomp uutf yojson sel sexplib --yes
+python3 Evaluation/run.py build --config Evaluation/config.pvbench.example.json --dependencies-from "$PWD"
+python3 Evaluation/run.py prepare --config Evaluation/config.pvbench.example.json
+python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
+./Evaluation/run_pvbench.sh --cases P001_1102A_integer_sequence_dividing --repeats 3 --max-seconds 3600
+```
+
+Only the last command calls models. `--cases` accepts multiple full benchmark-relative paths or unique directory names. Both groups run by default; use `--variants native` or `--variants tools` for one. Set `PVBENCH_CONFIG` to an edited JSON configuration; defaults are 8 CPUs, 16 GiB RAM, a 3600-second agent deadline, and three repetitions per group. Each task/variant/repetition receives a fresh workspace and state directory. Results go under `Evaluation/runs/pvbench/`; token counters include DeepSeek API requests only.
+
+The adapter derives required residual statements from `VC_Correct` after subtracting fixed `proof_auto` declarations. It generates blank proof slots without copying reference proof bodies, custom Ltac/Tactic Notation, auxiliary proof lemmas, split-goal proof scripts, or manual proof comments. Definitions of generated goals and their split goals remain available. Only explicit project dependencies, the problem, C solution, annotated C, and fixed QCP libraries are supplied. Fixed `spec_lib`, `helper_lib`, `proof_lib`, strategy libraries, and QCP automatic results remain trusted benchmark inputs.
+
+Run `bash check.sh --partial` inside the task for intermediate feedback; admitted slots are allowed only in that mode. `bash check.sh` and final offline grading require every residual slot to be completed, unchanged fixed files and statements, fresh compilation of all task modules and `goal_check`, and `coqchk` on submitted/check modules. Candidate compiler artifacts are ignored. User-written local tactics and `assert` inside slots are allowed; new top-level declarations and checking bypasses are rejected. Preflight builds local dependencies before the agent timer starts, so direct `coqc` and `rocq_inspect` can use them. This protocol counts required residual obligations, rather than every helper lemma in the human answer.
+
 <a id="configuration"></a>
 ## Configuration
 
-Edit [config.example.json](config.example.json) through your ignored `config.local.json`. CLI overrides apply to `ids`, `repeats`, `max_seconds`, and `variants`. Environment variables `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL`, `STRATA_BASE_URL`, and `STRATA_MODEL` override the corresponding JSON fields. Official DeepSeek Chat Completions URLs are normalized to the same provider's `/anthropic` Messages root; custom endpoints must support Messages. No personal DSH settings, credentials store, or host home is mounted.
+Edit [config.example.json](config.example.json) through your ignored `config.local.json`. CLI overrides apply to `ids`, `cases`, `repeats`, `max_seconds`, and `variants`. Environment variables `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL`, `STRATA_BASE_URL`, and `STRATA_MODEL` override the corresponding JSON fields. Official DeepSeek Chat Completions URLs are normalized to the same provider's `/anthropic` Messages root; custom endpoints must support Messages. No personal DSH settings, credentials store, or host home is mounted.
 
 | Fields | Meaning |
 |---|---|
+| `dataset`, `pvbench_path`, `cases` | `coqstoq` or `pvbench`; PV-bench checkout and selected T3 cases |
 | `coqstoq_path`, `copy_script`, `python` | Dataset root, supplied minimal-copy script, and host Python executable |
 | `opam_switch` | Existing switch used for preparation and copied into the image; rebuild after changing it |
 | `split`, `ids` | `test`, `validation`, or `cutoff`; IDs are zero-based CoqStoq theorem indices |
@@ -59,12 +81,12 @@ Edit [config.example.json](config.example.json) through your ignored `config.loc
 
 The local defaults match the [Strata example](../apps/cli/config/examples/proof-search-strata.patch.yml): `http://127.0.0.1:8080/v1` and `qwen3.8-flash-next-iq3_s`. A restricted forwarding container with host networking reaches a server bound to host loopback. The agent has no host networking. Non-loopback local URLs are reached directly by the fixed-upstream relay.
 
-Use `--variants native` or `--variants tools` for a single group. Both groups receive the same main task from [datasets.py](datasets.py); only `tools` appends the two tool explanations and requires `rocq_inspect` at the first Coq compilation error before another edit or compilation. The prompt includes a position-based call example and permits compiler-feedback fallback if inspection fails. The search preset uses the shipped read-only guard, allowing only `read`, `grep`, `glob`, and structured reporting. Each search starts with only its self-contained task; it does not copy parent history. DSH’s default automatic compaction summarizes the child’s own growing history through its routed model. Without an explicit search output limit, the relay omits the SDK’s estimated `max_tokens`/`max_completion_tokens` on local requests, letting Strata allocate output against its exact tokenized input. DeepSeek API requests retain their original budgets. The current local server reports a 131072-token window; set `local_context_window` to the actual served capacity. Generic delegation and web tools are disabled in both groups. The comparison also includes release-versus-checkout differences; it does not isolate the causal effect of the two tools alone.
+Use `--variants native` or `--variants tools` for a single group. Both groups receive the same main task from their dataset adapter; only `tools` appends the two tool explanations and requires `rocq_inspect` at the first Coq compilation error before another edit or compilation. The prompt includes a position-based call example and permits compiler-feedback fallback if inspection fails. The search preset uses the shipped read-only guard, allowing only `read`, `grep`, `glob`, and structured reporting. Each search starts with only its self-contained task; it does not copy parent history. DSH’s default automatic compaction summarizes the child’s own growing history through its routed model. Without an explicit search output limit, the relay omits the SDK’s estimated `max_tokens`/`max_completion_tokens` on local requests, letting Strata allocate output against its exact tokenized input. DeepSeek API requests retain their original budgets. The current local server reports a 131072-token window; set `local_context_window` to the actual served capacity. Generic delegation and web tools are disabled in both groups. The comparison also includes release-versus-checkout differences; it does not isolate the causal effect of the two tools alone.
 
 <a id="results-and-logs"></a>
 ## Results and logs
 
-Each invocation creates a unique run directory. Existing results are never overwritten. Within it, each attempt lives at `<id>/<variant>/<repeat>/`; `inputs/<id>/` keeps the pristine task, metadata, preparation log, and compiler preflight log.
+Each invocation creates a unique run directory. Existing results are never overwritten. Within it, each attempt lives at `<id>/<variant>/<repeat>/` (PV-bench uses the relative case path as its ID); `inputs/<id>/` keeps the pristine task, metadata, preparation log, and compiler preflight log.
 
 | Artifact | Contents |
 |---|---|
@@ -98,12 +120,12 @@ Each attempt has a private internal Docker network. The firewall allows only loo
 
 `rocq_inspect` receives the task’s explicit Coq compile arguments and `/work` project root, so queries for scratch files under `/tmp` retain project library mappings.
 
-Preflight builds dependencies and the admitted template using CoqStoq compile arguments. Grading runs with no network and read-only access to the submission. It requires an unchanged statement/prefix/suffix, extracts only the final proof, rejects admissions, extra assumptions, multiple proof closures, and checking-bypass commands, then compiles and runs `coqchk` in a fresh pristine project. Other submission-file edits cannot influence that project. Imports through `Require` may use pristine project modules and installed switch libraries. Existing assumptions in those sources and libraries remain trusted; this is a compiler/kernel check, not a claim that the dataset has no axioms. Proof headers may use `Proof.`, `Proof using ... .`, or `Proof with ... .`. The proof-command filter is conservative and can reject uncommon legitimate proof scripts.
+For CoqStoq, preflight builds dependencies and the admitted template using dataset compile arguments. Grading runs with no network and read-only access to the submission. It requires an unchanged statement/prefix/suffix, extracts only the final proof, rejects admissions, extra assumptions, multiple proof closures, and checking-bypass commands, then compiles and runs `coqchk` in a fresh pristine project. Other submission-file edits cannot influence that project. Imports through `Require` may use pristine project modules and installed switch libraries. Existing assumptions in those sources and libraries remain trusted; this is a compiler/kernel check, not a claim that the dataset has no axioms. Proof headers may use `Proof.`, `Proof using ... .`, or `Proof with ... .`. The proof-command filter is conservative and can reject uncommon legitimate proof scripts.
 
 <a id="extension-and-checks"></a>
 ## Extension and checks
 
-[datasets.py](datasets.py) owns the `Dataset` preparation/prompt interface and adapter registry. A future PV-bench adapter can provide public inputs and its own offline grading metadata while reusing scheduling, logs, relay, timing, and reporting. The currently installed grading entry point is Coq-specific; another language also needs its corresponding offline grader. No PV-bench cases are scheduled or copied.
+[datasets.py](datasets.py) owns the `Dataset` preparation/prompt interface and adapter registry; [pvbench.py](pvbench.py) owns PV-bench task preparation and [pvbench_grade.py](pvbench_grade.py) owns its offline grading. Another dataset can reuse orchestration, relay, timing, logs, and reports by implementing this interface and providing its offline grader. Lean T3 and PV-bench T1/T2 are not implemented.
 
 ```sh
 python3 -m unittest discover -s Evaluation/tests -v

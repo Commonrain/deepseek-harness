@@ -92,8 +92,15 @@ def load_config(path: Path, overrides=None) -> dict:
         raise ValueError("variants must contain native and/or tools, without duplicates")
     if config["split"] not in ("test", "validation", "cutoff"):
         raise ValueError("split must be test, validation, or cutoff")
-    if config["dataset"] != "coqstoq":
-        raise ValueError("Only the coqstoq dataset adapter is implemented")
+    if config["dataset"] not in ("coqstoq", "pvbench"):
+        raise ValueError("dataset must be coqstoq or pvbench")
+    if config["dataset"] == "pvbench":
+        cases = config["cases"]
+        if (not isinstance(cases, list) or not cases
+                or any(not isinstance(case, str) or not case for case in cases)):
+            raise ValueError("cases must be a nonempty list of PV-bench problem names")
+        from pvbench import resolve_cases
+        config["cases"] = resolve_cases(Path(config["pvbench_path"]).resolve(), cases)
     if not isinstance(config["npm_version"], str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", config["npm_version"]):
         raise ValueError("npm_version must be an exact release version, not a tag or range")
     for key, env in (("model", "DEEPSEEK_MODEL"), ("deepseek_base_url", "DEEPSEEK_BASE_URL"),

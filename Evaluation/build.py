@@ -9,6 +9,13 @@ from common import HERE, REPO, command, write_json
 
 
 def build(config: dict, dependencies_from: Path | None = None) -> None:
+    command(["opam", "exec", f"--switch={config['opam_switch']}", "--", "ocamlfind", "query",
+             "base", "lsp", "sel", "yojson", "sexplib", "uutf", "ppx_import", "ppx_optcomp",
+             "ppx_sexp_conv", "ppx_yojson_conv"])
+    if config["dataset"] == "pvbench":
+        version = command(["opam", "exec", f"--switch={config['opam_switch']}", "--", "coqc", "--version"]).stdout
+        if "version 8.20.1" not in version:
+            raise ValueError("PV-bench requires Coq 8.20.1 in opam_switch")
     context = HERE / ".cache/build-context"
     if context.exists():
         shutil.rmtree(context)
@@ -45,9 +52,23 @@ def build(config: dict, dependencies_from: Path | None = None) -> None:
             modules = dependencies_from / manifest.parent / "node_modules"
             if modules.is_dir():
                 shutil.copytree(modules, context / "project" / manifest.parent / "node_modules", symlinks=True)
+    if config["dataset"] == "pvbench":
+        from pvbench import LIBRARIES
+        backend = Path(config["pvbench_path"]).resolve() / "backend/Rocq"
+        for directory, _ in (*LIBRARIES, ("algorithms", "Algorithms")):
+            source_root = backend / directory
+            for source in source_root.rglob("*.v"):
+                if source.is_symlink():
+                    raise ValueError(f"Backend source contains a symlink: {source}")
+                target = context / "backend" / source.relative_to(backend)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+        shutil.copy2(backend / "Makefile", context / "backend/Makefile")
+    else:
+        (context / "backend").mkdir()
     runtime = context / "runtime"
     runtime.mkdir()
-    for name in ("entrypoint.sh", "runtime.py", "probe.py", "grade.py", "relay.py", "telemetry.py", "image_setup.py"):
+    for name in ("entrypoint.sh", "runtime.py", "probe.py", "grade.py", "pvbench_grade.py", "pvbench.py", "common.py", "relay.py", "telemetry.py", "image_setup.py"):
         shutil.copy2(HERE / name, runtime / name)
     shutil.copy2(HERE / "Dockerfile", context / "Dockerfile")
     write_json(HERE / "build/source.json", {"commit": command(["git", "rev-parse", "HEAD"], cwd=REPO).stdout.strip(),
