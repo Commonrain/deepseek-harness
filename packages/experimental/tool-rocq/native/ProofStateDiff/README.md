@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`proof_state_diff` accepts a `.v` file and source position, executes through the selected sentence using [vendored VsRocq sources](../README.md), and returns its enclosing declaration and printable proof state. Optional output contains one sentence's changes or every sentence's changes from the beginning of the file. Each invocation starts a fresh process; it needs neither VSCode nor DSH.
+`proof_state_diff` accepts a `.v` file and source position, executes through the selected sentence using [vendored VsRocq sources](../README.md), and returns its enclosing declaration and printable proof state. Optional output contains one sentence's changes or every sentence's changes from the beginning of the file. One-shot invocations start a fresh process; the optional trial worker retains a read-only prefix. Neither mode needs VSCode or DSH.
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native BU
 
 The executables are `packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` and `packages/experimental/tool-rocq/native/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`. Keep builds for different switches sequential in one working tree: configuration files are shared, while build outputs are separate. The executable checks the active `OPAM_SWITCH_PREFIX` against the switch that built it and rejects a mismatch.
 
-Build prerequisites are Python 3, Make, OCaml, Dune ≥3.5, the matching `coq-core` or `rocq-runtime`, and the OCaml packages `base`, `lsp`, `sel`, `yojson`, `sexplib`, `uutf`, `ppx_import`, `ppx_optcomp`, `ppx_sexp_conv`, and `ppx_yojson_conv`. The two tested switches already contain these dependencies; the build does not install or upgrade packages.
+Build prerequisites are Python 3, Make, OCaml, Dune ≥3.5, the matching `coq-core` or `rocq-runtime`, and the OCaml packages `base`, `lsp`, `sel`, `yojson`, `sexplib`, `uutf`, `ppx_import`, `ppx_optcomp`, `ppx_sexp_conv`, and `ppx_yojson_conv`, and `findlib`. The two tested switches already contain these dependencies; the build does not install or upgrade packages.
 
 <a id="query-a-file"></a>
 ## Query a file
@@ -81,7 +81,7 @@ Installed switch dependencies are loaded at runtime by Coq/Rocq, including nativ
 <a id="read-the-output"></a>
 ## Read the output
 
-Except for `--help` and `--version`, stdout contains one JSON result; interpreter output goes to stderr. `--pretty` indents the same result. `schemaVersion` is `1`. `sourceVersion` is an MD5 content identifier for the input bytes, not a security digest.
+In one-shot mode, except for `--help` and `--version`, stdout contains one JSON result; interpreter output goes to stderr. `--pretty` indents the same result. `schemaVersion` is `1`. `sourceVersion` is an MD5 content identifier for the input bytes, not a security digest.
 
 | Field | Meaning |
 |---|---|
@@ -142,4 +142,12 @@ Pass `--try-stdin` to read UTF-8 candidate code from stdin and execute it before
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```
 
-A trial response has `operation: "try"`, the original `sourceVersion` and `anchor`, virtual `candidateStart`, `initialState`, candidate `changes`, `state`, `lastSuccessfulState`, and `timing` in seconds (`prefixSeconds`, `candidateSeconds`, `totalSeconds`). `anchor` is null at EOF or when a prefix failure prevents resolving the selected statement. EOF diagnostic ranges are bounded by the virtual source. Error `phase` distinguishes `prefix` from `candidate`; a prefix failure never executes the candidate. Candidate errors retain the last valid state and use exit 3, while success uses exit 0 even when goals remain. Initialization/timeout failures use the existing generic error response without a trusted state. An empty active goal list does not imply proof closure; inspect all goal groups and compile the final source. The tool replays prefixes and has no cache.
+A trial response has `operation: "try"`, the original `sourceVersion` and `anchor`, virtual `candidateStart`, `initialState`, candidate `changes`, `state`, `lastSuccessfulState`, and `timing` in seconds (`prefixSeconds`, `candidateSeconds`, `totalSeconds`). `anchor` is null at EOF or when a prefix failure prevents resolving the selected statement. EOF diagnostic ranges are bounded by the virtual source. Error `phase` distinguishes `prefix` from `candidate`; a prefix failure never executes the candidate. Candidate errors retain the last valid state and use exit 3, while success uses exit 0 even when goals remain. Initialization/timeout failures use the existing generic error response without a trusted state. An empty active goal list does not imply proof closure; inspect all goal groups and compile the final source.
+
+## Reuse a trial prefix
+
+`--try-stdin --cache-worker` selects the Unix worker protocol. It emits `{"schemaVersion":1,"operation":"cache-ready"}`, then accepts newline-delimited `{"code":"..."}` requests, one at a time. Each response is `{"exitCode":0,"result":{...}}`; `exitCode` retains one-shot query semantics and `result` adds `cache: "miss" | "hit" | "bypass"` on trial responses. `--pretty` is unavailable; `--max-frame-bytes` limits input frames (default 16000000). The caller must bound response acquisition and own process-range termination.
+
+The parent executes only the source prefix; each candidate runs in a new child with an independent Coq state and current directory. The parent validates source content, project-file discovery/options/content, loaded library metadata, search directories, and loaded OCaml package metadata/archives before reuse. Plugin files follow Coq’s dynamic-loader selection: the matching `plugin` property takes precedence over `archive` with the `plugin` predicate; whitespace and commas separate file names. File metadata includes canonical path, device, inode, size, modification time and change time. `CACHE_STALE` means the candidate has not executed; terminate this worker and rebuild before retrying. Prefixes with `Load`, `Extra Dependency`, or unresolved dependencies bypass reuse. Untracked external reads require disabling the adapter cache. Concurrent edits/builds are not transactional with proof execution.
+
+The worker has no idle query timer. `--timeout` bounds prefix preparation, validation and each child; callers enforce the complete deadline across preparation and candidate execution. Warm `prefixSeconds` measures validation, while `candidateSeconds` includes child startup and execution; cold timing includes prefix preparation. EOF closes the worker. The adapter owns its retention and cancellation policy; see the [package configuration](../../README.md#use-this-package).

@@ -1,4 +1,4 @@
-(** One-shot native CLI: one file/position request produces one JSON result on stdout. *)
+(** Native CLI for one-shot queries and bounded cached trial workers. *)
 
 open Proof_runtime
 open Proof_state_diff_core
@@ -10,6 +10,7 @@ let run () =
   let line = ref 0 and column = ref 0 and changes = ref "none" in
   let no_project = ref false and timeout = ref 60. and max_events = ref 1_000_000 in
   let coq_args = ref [] and pretty = ref false and trial = ref false in
+  let cache_worker = ref false and max_frame_bytes = ref 16_000_000 in
   let set reference value = reference := Some value in
   let specs = [
     "--file", Arg.String (set file), "FILE UTF-8 Coq/Rocq source file";
@@ -22,6 +23,8 @@ let run () =
     "--timeout", Arg.Set_float timeout, "SECONDS Wall-clock budget (default 60)";
     "--max-events", Arg.Set_int max_events, "N VsRocq event budget per parse/execution (default 1000000)";
     "--try-stdin", Arg.Set trial, " Read a candidate from stdin; execute before the selected sentence without editing the file";
+    "--cache-worker", Arg.Set cache_worker, " Serve JSON-line trials using a reusable prefix and isolated child processes";
+    "--max-frame-bytes", Arg.Set_int max_frame_bytes, "N Maximum cache input frame bytes";
     "--pretty", Arg.Set pretty, " Indent JSON output";
     "--version", Arg.Unit (fun () ->
       Printf.printf "proof_state_diff 1 (Coq/Rocq %s; OCaml %s)\n" Build_info.rocq_version Build_info.ocaml_version;
@@ -36,6 +39,8 @@ let run () =
     Errors.raise_error "INVALID_ARGUMENTS" "--line and --column must be positive integers.";
   if not (Float.is_finite !timeout) || !timeout <= 0. || !max_events < 1 then
     Errors.raise_error "INVALID_ARGUMENTS" "--timeout and --max-events must be finite and positive.";
+  if !cache_worker && (!pretty || not !trial || !max_frame_bytes < 1) then
+    Errors.raise_error "INVALID_ARGUMENTS" "--cache-worker requires --try-stdin, a positive frame limit and compact JSON.";
   if !no_project && !project_file <> None then
     Errors.raise_error "INVALID_ARGUMENTS" "--no-project cannot be combined with --project-file.";
   let output = Unix.out_channel_of_descr (Unix.dup Unix.stdout) in
@@ -69,36 +74,42 @@ let run () =
       Sys.set_signal Sys.sigalrm previous_signal)
     (fun () ->
       try
-        ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = !timeout});
+        if not !cache_worker then
+          ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = !timeout});
         let source = Source.read file in
+        project_root := Option.map Unix.realpath !project_root;
+        project_file := Option.map Unix.realpath !project_file;
         let project = Project.resolve ~source ~root:!project_root ~project_file:!project_file
             ~no_project:!no_project ~arguments:(List.rev !coq_args) in
         let changes = match !changes with "sentence" -> Inspect.Sentence | "prefix" -> Inspect.Prefix | _ -> Inspect.None_ in
         let options = Inspect.{source; project; line = !line; column = !column;
           changes; max_events = !max_events; check_cancelled} in
-        let result = if !trial then begin
+        let result = if !cache_worker then begin
+          let valid () =
+            try Source.version (Source.read source.path) = Source.version source &&
+              Project.resolve ~source ~root:!project_root ~project_file:!project_file
+                ~no_project:!no_project ~arguments:(List.rev !coq_args) = project &&
+              (match project.file with None -> true | Some path ->
+                (* Project options alone omit comments and other dependency declarations. *)
+                Sys.file_exists path)
+            with Sys_error _ | Unix.Unix_error _ | Errors.Error _ -> false in
+          let project_version = Option.map (fun path -> Digest.file path) project.file in
+          let valid () = valid () && (try Option.map Digest.file project.file = project_version with Sys_error _ -> false) in
+          Cache.worker ~options ~timeout:!timeout ~max_bytes:!max_frame_bytes ~valid ~emit ~timed_out;
+          `Null, 0
+        end else if !trial then begin
           let buffer = Buffer.create 256 in
           (try while true do Buffer.add_channel buffer stdin 1 done with End_of_file -> ());
           let code = Buffer.contents buffer in
           if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
           Trial.run options code
         end else Inspect.run options in
-        check_cancelled ();
+        if not !cache_worker then check_cancelled ();
         result
       with error ->
-        let failure, code = if !timed_out then
-          Errors.{code = "TIMEOUT"; message = "The query exceeded --timeout; no execution state is trusted."; details = `Null}, 124
-        else match error with
-          | Errors.Error failure -> failure, 2
-          | Sys.Break -> Errors.{code = "CANCELLED"; message = "Query interrupted; no execution state is trusted."; details = `Null}, 130
-          | Sys_error message -> Errors.{code = "FILE_ERROR"; message; details = `Null}, 2
-          | Unix.Unix_error (error, operation, path) ->
-              Errors.{code = "FILE_ERROR"; message = Printf.sprintf "%s: %s: %s" operation path (Unix.error_message error); details = `Null}, 2
-          | error -> Errors.{code = "ROCQ_ERROR"; message = Errors.rocq_message error; details = `Null}, 1 in
-        `Assoc ["schemaVersion", `Int 1; "status", `String "error"; "file", `String file;
-                "state", `Null; "error", Errors.to_json failure], code) in
+        Errors.result ~file ~timed_out:!timed_out error) in
   flush stdout;
-  emit result;
+  if not !cache_worker || result <> `Null then emit result;
   code
 
 let () =

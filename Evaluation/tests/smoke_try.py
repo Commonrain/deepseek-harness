@@ -60,6 +60,8 @@ def main():
         raise RuntimeError('Default feedback did not return the final environment')
     if calls[1]['input'].get('steps') != {'start': 1, 'end': 1} or '[1] exact I.' not in str(results[calls[1]['callId']]):
         raise RuntimeError('Selected sentence trace was not exercised')
+    if 'Prefix cache: miss.' not in str(results[calls[0]['callId']]) or 'Prefix cache: hit.' not in str(results[calls[1]['callId']]):
+        raise RuntimeError('The second trial did not reuse the unchanged prefix')
     if (attempt / 'workspace/Subject.v').read_text() != SUBJECT:
         raise RuntimeError('Trial source was modified')
     if json.loads((attempt / 'result.json').read_text())['status'] != 'pass':

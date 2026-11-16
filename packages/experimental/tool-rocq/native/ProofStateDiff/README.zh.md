@@ -8,7 +8,7 @@ description: "构建和运行原生 Coq/Rocq sentence 查询程序，读取 JSON
 
 ## 概述
 
-`proof_state_diff` 接受 `.v` 文件及源码位置，通过[仓库内置的 VsRocq 源码](../README.zh.md)执行到选中的 sentence，返回所属声明和可打印的证明状态。可选输出包括单句的变化，或从文件开头到该句的全部逐句变化。每次调用启动新进程，不需要 VSCode 或 DSH。
+`proof_state_diff` 接受 `.v` 文件及源码位置，通过[仓库内置的 VsRocq 源码](../README.zh.md)执行到选中的 sentence，返回所属声明和可打印的证明状态。可选输出包括单句的变化，或从文件开头到该句的全部逐句变化。单次调用启动新进程；可选的候选 worker 保留只读前缀。两种模式均不需要 VSCode 或 DSH。
 
 ## 目录
 
@@ -32,7 +32,7 @@ opam exec --switch=vsrocq-9 -- make -C packages/experimental/tool-rocq/native BU
 
 可执行文件分别位于 `packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe` 和 `packages/experimental/tool-rocq/native/_build/rocq91/default/ProofStateDiff/proof_state_diff.exe`。同一工作目录中，不同 switch 的构建应串行执行：配置文件共享，构建产物分开。程序检查当前 `OPAM_SWITCH_PREFIX` 是否与构建时的 switch 一致，不一致时明确拒绝。
 
-构建依赖 Python 3、Make、OCaml、Dune ≥3.5、匹配的 `coq-core` 或 `rocq-runtime`，以及 OCaml 包 `base`、`lsp`、`sel`、`yojson`、`sexplib`、`uutf`、`ppx_import`、`ppx_optcomp`、`ppx_sexp_conv` 和 `ppx_yojson_conv`。两个已测试的 switch 均已安装这些依赖；构建过程不安装或升级包。
+构建依赖 Python 3、Make、OCaml、Dune ≥3.5、匹配的 `coq-core` 或 `rocq-runtime`，以及 OCaml 包 `base`、`lsp`、`sel`、`yojson`、`sexplib`、`uutf`、`ppx_import`、`ppx_optcomp`、`ppx_sexp_conv` 和 `ppx_yojson_conv` 和 `findlib`。两个已测试的 switch 均已安装这些依赖；构建过程不安装或升级包。
 
 <a id="query-a-file"></a>
 ## 查询文件
@@ -142,4 +142,12 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```
 
-试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。在 EOF 或前缀失败导致无法定位选中语句时，`anchor` 为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。工具会重放前缀，目前没有缓存。
+试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。在 EOF 或前缀失败导致无法定位选中语句时，`anchor` 为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。
+
+## 复用试验前缀
+
+`--try-stdin --cache-worker` 选择 Unix worker 协议。它先输出 `{"schemaVersion":1,"operation":"cache-ready"}`，再逐个接收以换行分隔的 `{"code":"..."}` 请求。响应为 `{"exitCode":0,"result":{...}}`；`exitCode` 保持单次查询语义，试验的 `result` 增加 `cache: "miss" | "hit" | "bypass"`。不支持 `--pretty`；`--max-frame-bytes` 限制输入帧大小（默认 16000000）。调用方必须限制响应读取大小并负责终止整个进程范围。
+
+父进程只执行源码前缀；每个候选在独立 Coq 状态及当前目录的全新子进程中运行。复用前会验证源码内容、项目文件发现/选项/内容、已加载库元数据、搜索目录，以及已加载 OCaml 包的元数据和归档。插件文件遵循 Coq 动态加载器的选择规则：匹配的 `plugin` 属性优先于带 `plugin` 条件的 `archive` 属性；文件名以空白或逗号分隔。文件元数据包含规范路径、设备、inode、大小、修改时间和状态变化时间。`CACHE_STALE` 表示候选尚未执行；应终止该 worker 并重建后重试。包含 `Load`、`Extra Dependency` 或依赖无法解析的前缀不复用。若有未跟踪的外部读取，应关闭适配器缓存。并发修改或构建与证明执行之间没有事务保证。
+
+worker 空闲时不启用查询计时器。`--timeout` 限制前缀准备、验证和各个子进程；调用方负责覆盖准备与候选执行的完整期限。命中时 `prefixSeconds` 记录验证时间，`candidateSeconds` 包含子进程启动与执行；冷启动时间包含前缀准备。EOF 关闭 worker。适配器负责保留和取消策略；参见[包配置](../../README.zh.md#use-this-package)。

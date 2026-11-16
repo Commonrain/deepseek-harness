@@ -79,7 +79,6 @@ export async function runQuery(
   }, spec.timeoutMs)
   const combined = AbortSignal.any([signal, deadline.signal])
   const trial = 'code' in query
-  const view = trial ? query.view : { steps: null, goal: 1, hypotheses: null }
   const tool = trial ? 'rocq_try' : 'rocq_inspect'
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
     '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
@@ -102,28 +101,7 @@ export async function runQuery(
       const output = handle.collected.stdout?.readFrom(0)
       if (output === undefined) throw new RocqProcessError('PROCESS', 'The subprocess provider did not collect ProofStateDiff stdout.')
       if (output.lossy) throw new RocqProcessError('OUTPUT_LIMIT', `ProofStateDiff JSON exceeded ${spec.maxStdoutBytes} bytes. Increase maxStdoutBytes or inspect a shorter prefix.`)
-      let response: ReturnType<typeof parseResponse> | ReturnType<typeof parseTrialResponse>
-      try {
-        response = trial ? parseTrialResponse(output.text) : parseResponse(output.text)
-      } catch (error: unknown) {
-        const stderr = handle.collected.stderr?.readFrom(0)
-        const detail = stderr?.text.trim() ? ` ${diagnosticText(stderr.text)}` : ''
-        throw new RocqProcessError('PROTOCOL', `ProofStateDiff returned invalid JSON/result fields (exit ${outcome.exitCode}). Rebuild the native executable.${detail}`, { cause: error })
-      }
-      if (response.status === 'ok' && outcome.exitCode !== 0) {
-        throw new RocqProcessError('PROCESS', `ProofStateDiff reported success but exited ${outcome.exitCode}; no proof state is trusted.`)
-      }
-      if ('operation' in response && response.status === 'error' && outcome.exitCode !== 3) {
-        throw new RocqProcessError('PROCESS', `ProofStateDiff reported candidate rejection but exited ${outcome.exitCode}; its result is untrusted.`)
-      }
-      let report: string
-      try {
-        report = 'operation' in response ? renderTrial(response, view, spec.maxReportChars) : renderResponse(response, query.changes)
-      } catch (error: unknown) {
-        throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an inconsistent state history. Rebuild the native executable.', { cause: error })
-      }
-      if (response.status === 'error' && (!('operation' in response) || response.error.phase === 'prefix')) throw new RocqProcessError(response.error.code, report)
-      return report
+      return renderQueryResult(output.text, outcome.exitCode, handle.collected.stderr?.readFrom(0).text ?? '', spec, query)
     } finally {
       handle.terminate()
       await handle.waitForExit()
@@ -132,4 +110,41 @@ export async function runQuery(
   } finally {
     clearTimeout(timeout)
   }
+}
+
+/**
+ * Validate and format a complete native result before publishing any trusted state.
+ * @param text - Bounded JSON from the native process.
+ * @param exitCode - Native query exit status.
+ * @param stderr - Bounded diagnostic tail.
+ * @param spec - Resolved output limits.
+ * @param query - File position, candidate and requested view.
+ * @returns Compact proof feedback, including ordinary candidate rejection.
+ * @throws On inconsistent output or a prefix/infrastructure failure.
+ */
+export function renderQueryResult(text: string, exitCode: number | null, stderr: string,
+  spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery): string {
+  const trial = 'code' in query
+  const view = trial ? query.view : { steps: null, goal: 1, hypotheses: null }
+  let response: ReturnType<typeof parseResponse> | ReturnType<typeof parseTrialResponse>
+  try {
+    response = trial ? parseTrialResponse(text) : parseResponse(text)
+  } catch (error: unknown) {
+    const detail = stderr.trim() ? ` ${diagnosticText(stderr)}` : ''
+    throw new RocqProcessError('PROTOCOL', `ProofStateDiff returned invalid JSON/result fields (exit ${exitCode}). Rebuild the native executable.${detail}`, { cause: error })
+  }
+  if (response.status === 'ok' && exitCode !== 0) {
+    throw new RocqProcessError('PROCESS', `ProofStateDiff reported success but exited ${exitCode}; no proof state is trusted.`)
+  }
+  if ('operation' in response && response.status === 'error' && exitCode !== 3) {
+    throw new RocqProcessError('PROCESS', `ProofStateDiff reported candidate rejection but exited ${exitCode}; its result is untrusted.`)
+  }
+  let report: string
+  try {
+    report = 'operation' in response ? renderTrial(response, view, spec.maxReportChars) : renderResponse(response, query.changes)
+  } catch (error: unknown) {
+    throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an inconsistent state history. Rebuild the native executable.', { cause: error })
+  }
+  if (response.status === 'error' && (!('operation' in response) || response.error.phase === 'prefix')) throw new RocqProcessError(response.error.code, report)
+  return report
 }

@@ -4,7 +4,7 @@ module Stream = Gramlib.Stream
 
 type failure = { phase : string; code : string; message : string; details : Yojson.Safe.t }
 
-let run (options : Inspect.options) code =
+let run ?checkpoint (options : Inspect.options) code =
   let {Inspect.source; project; line; column; max_events; check_cancelled; _} = options in
   let started = Unix.gettimeofday () in
   let position = Source.offset source ~line ~column in
@@ -14,6 +14,7 @@ let run (options : Inspect.options) code =
   let state = ref (Interpreter.initialize source injections) in
   let previous = ref (Protocol.PpProofState.get_proof !state) in
   let failure = ref None and records = ref [] and count = ref 0 in
+  let reusable = ref true in
   let messages = ref [] in
   let feeder = Dm.Log.feedback_add_feeder_on_Message (fun _route _span _doc level _loc _qf message ->
     if level <> Feedback.Debug then messages := Inspect.message_json source ~severity:(Inspect.severity level) ~loc:None message :: !messages) in
@@ -37,6 +38,9 @@ let run (options : Inspect.options) code =
       `Assoc ["index", `Int index; "text", `String (Source.slice input first last);
               "range", Source.range input first last] in
     let interpret input ~phase index first last ast =
+      (if phase = "prefix" then match ast.CAst.v.Vernacexpr.expr with
+       | Vernacexpr.VernacSynterp (Vernacexpr.VernacLoad _ | Vernacexpr.VernacExtraDependency _) -> reusable := false
+       | _ -> ());
       messages := [];
       match capture (fun () -> Interpreter.execute !state ast) with
       | Ok after ->
@@ -90,41 +94,45 @@ let run (options : Inspect.options) code =
     let before = !previous in
     let prefix_done = Unix.gettimeofday () in
     let start, anchor = match selected with Some value -> value | None -> position, `Null in
-    let virtual_source = Source.of_text source.path (String.sub source.text 0 start ^ "\n" ^ code ^ "\n") in
-    let candidate_start = start + 1 in
-    (match selected with
-    | None -> ()
-    | Some _ ->
-        let stream, parser = Interpreter.make_parser virtual_source candidate_start in
-        let rec execute () =
-          step_budget ();
-          let first = Stream.count stream in
-          match capture (fun () -> Interpreter.next parser) with
-          | Ok None -> ()
-          | Ok (Some ast) ->
-              let a, b = Loc.unloc (Stdlib.Option.get ast.CAst.loc) in
-              incr index;
-              interpret virtual_source ~phase:"candidate" !index a b ast;
-              if !failure = None then execute ()
-          | Error captured ->
-              let message, range = error_json virtual_source captured first (Stream.count stream) in
-              failure := Some {phase = "candidate"; code = "PARSE_ERROR"; message; details = `Assoc ["range", range]} in
-        execute ());
-    check_cancelled ();
-    let finished = Unix.gettimeofday () in
-    let fields = ["schemaVersion", `Int 1; "operation", `String "try";
-      "status", `String (if !failure = None then "ok" else "error");
-      "file", `String source.path; "sourceVersion", `String (Source.version source);
-      "anchor", anchor; "candidateStart", Source.position virtual_source candidate_start;
-      "initialState", Snapshot.to_json before;
-      "state", (if !failure = None then Snapshot.to_json !previous else `Null);
-      "lastSuccessfulState", Snapshot.to_json !previous;
-      "changes", `List (List.rev !records);
-      "timing", `Assoc ["prefixSeconds", `Float (prefix_done -. started);
-                         "candidateSeconds", `Float (finished -. prefix_done);
-                         "totalSeconds", `Float (finished -. started)]] in
-    match !failure with
-    | None -> `Assoc fields, 0
-    | Some {phase; code; message; details} ->
-        `Assoc (fields @ ["error", `Assoc ["code", `String code; "phase", `String phase;
-          "message", `String message; "details", details]]), 3)
+    let complete ~started ~prefix_done code =
+      let virtual_source = Source.of_text source.path (String.sub source.text 0 start ^ "\n" ^ code ^ "\n") in
+      let candidate_start = start + 1 in
+      (match selected with
+      | None -> ()
+      | Some _ ->
+          let stream, parser = Interpreter.make_parser virtual_source candidate_start in
+          let rec execute () =
+            step_budget ();
+            let first = Stream.count stream in
+            match capture (fun () -> Interpreter.next parser) with
+            | Ok None -> ()
+            | Ok (Some ast) ->
+                let a, b = Loc.unloc (Stdlib.Option.get ast.CAst.loc) in
+                incr index;
+                interpret virtual_source ~phase:"candidate" !index a b ast;
+                if !failure = None then execute ()
+            | Error captured ->
+                let message, range = error_json virtual_source captured first (Stream.count stream) in
+                failure := Some {phase = "candidate"; code = "PARSE_ERROR"; message; details = `Assoc ["range", range]} in
+          execute ());
+      check_cancelled ();
+      let finished = Unix.gettimeofday () in
+      let fields = ["schemaVersion", `Int 1; "operation", `String "try";
+        "status", `String (if !failure = None then "ok" else "error");
+        "file", `String source.path; "sourceVersion", `String (Source.version source);
+        "anchor", anchor; "candidateStart", Source.position virtual_source candidate_start;
+        "initialState", Snapshot.to_json before;
+        "state", (if !failure = None then Snapshot.to_json !previous else `Null);
+        "lastSuccessfulState", Snapshot.to_json !previous;
+        "changes", `List (List.rev !records);
+        "timing", `Assoc ["prefixSeconds", `Float (prefix_done -. started);
+                           "candidateSeconds", `Float (finished -. prefix_done);
+                           "totalSeconds", `Float (finished -. started)]] in
+      match !failure with
+      | None -> `Assoc fields, 0
+      | Some {phase; code; message; details} ->
+          `Assoc (fields @ ["error", `Assoc ["code", `String code; "phase", `String phase;
+            "message", `String message; "details", details]]), 3 in
+    match checkpoint with
+    | None -> complete ~started ~prefix_done code
+    | Some checkpoint -> checkpoint ~reusable:(!reusable && selected <> None) ~started ~prefix_done complete code)

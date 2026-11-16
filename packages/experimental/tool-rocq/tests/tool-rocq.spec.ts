@@ -43,7 +43,7 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}, fixture = respons
   await writeFile(join(directory, 'Subject.v'), await readFile(source))
   const argsFile = join(directory, 'argv.json')
   const readyFile = join(directory, 'ready')
-  const config: ToolRocq.Config = { binary: process.execPath, cwd: directory,
+  const config: ToolRocq.Config = { cacheEnabled: false, binary: process.execPath, cwd: directory,
     binaryArgs: [script, '--fixture-response', fixture, '--record-args', argsFile, '--fixture-ready', readyFile], ...overrides }
   const modules = new Map<string, unknown>([
     ['sessions', SessionStore], ['session-projections', SessionProjectionRegistry], ['system-prompt', SystemPrompt],
@@ -219,7 +219,7 @@ describe('rocq_inspect through real Loader composition', () => {
   })
   it.runIf(process.env.ROCQ_NATIVE_BINARY)('queries a real native backend in all history modes', async () => {
     const { call } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
-      ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+      ...process.env.ROCQ_OPAM_SWITCH ? { cacheEnabled: true, opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
     for (const changes of ['none', 'sentence', 'prefix']) {
       const result = await call({ file: process.env.ROCQ_TEST_FILE ?? source,
         line: Number(process.env.ROCQ_TEST_LINE ?? 3), column: Number(process.env.ROCQ_TEST_COLUMN ?? 5), changes })
@@ -347,7 +347,7 @@ describe('rocq_try through real Loader composition', () => {
 
   it.runIf(process.env.ROCQ_NATIVE_BINARY)('uses the real prover for independent successful and rejected candidates', async () => {
     const { trial, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
-      ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+      ...process.env.ROCQ_OPAM_SWITCH ? { cacheEnabled: true, opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
     const before = await readFile(join(directory, 'Subject.v'), 'utf8')
     const failed = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP.\nexact 0.' })
     expect(failed.isError).toBe(false)
@@ -362,4 +362,29 @@ describe('rocq_try through real Loader composition', () => {
     expect(success.value).toContain('no remaining goals')
     expect(await readFile(join(directory, 'Subject.v'), 'utf8')).toBe(before)
   })
+})
+
+it('enables prefix reuse through the real Loader and tool pipeline', async () => {
+  const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
+  const { trial } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })
+  expect((await trial()).value).toContain('Prefix cache: miss.')
+  expect((await trial()).value).toContain('Prefix cache: hit.')
+})
+
+it('reports prefix cleanup failure through the owning plugin lifecycle', async () => {
+  const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
+  const { ctx, trial } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })
+  const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+  expect((await trial()).isError).toBe(false)
+  const handle = spawn.mock.results[0]?.value as import('@deepseek-ai/dsh-subprocess').SubprocessHandle
+  const originalWait = handle.waitForExit.bind(handle)
+  vi.spyOn(handle, 'waitForExit').mockImplementation(async () => {
+    await originalWait()
+    throw new Error('provider cleanup failed')
+  })
+  const entry = [...ctx.loader.entries()].find(entry => entry.options.name === 'cordis:rocq')
+  if (!entry?.fiber) throw new Error('Rocq plugin entry is missing')
+  const errors = vi.spyOn(entry.fiber.ctx.logger, 'error').mockImplementation(() => {})
+  await entry.fiber.dispose()
+  expect(errors.mock.calls.flat().some(error => error instanceof Error && error.message.includes('Prefix process cleanup failed'))).toBe(true)
 })

@@ -374,6 +374,7 @@ export function renderTrial(response: RocqTrialResponse, view: RocqTrialView, ma
   if (view.steps) lines.push(`Candidate steps ${view.steps.start}-${view.steps.end}:`,
     ...trace.length ? trace : ['No successful candidate sentences were reached in this interval.'])
   const footer = ['Source unchanged; prover state discarded. Apply chosen edits and compile.',
+    ...response.cache === undefined ? [] : [`Prefix cache: ${response.cache}.`],
     `Elapsed: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; ` +
     `candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
     'Select goal=N, hypotheses={start,end}, or steps={start,end} for focused feedback.'].join('\n')

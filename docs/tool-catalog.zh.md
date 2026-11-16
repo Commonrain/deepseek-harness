@@ -2588,7 +2588,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在 file/line/column 指定语句之前试验一段多语句 Coq/Rocq 候选，或在 EOF 追加。原选中语句及后续源码不执行。重放真实前缀及其中的导入、scope 和局部假设，不修改源码。返回有长度限制的最终证明环境，包含局部假设、目标数量、错误和耗时。默认省略 steps。需要排查局部变化时，用 steps={start:2,end:3} 指定候选语句闭区间；Proof/Qed 和 bullets 也计入语句编号。区间查询不重复最终环境，但整个候选仍会执行。所有报告使用同一输出上限。用 goal 选择另一个剩余目标，用 hypotheses={start:1,end:8} 对上下文分页。再次查询会重新执行候选。允许未完成证明。每次调用使用独立 prover；Coq 状态会被丢弃，但 tactic/插件产生的外部 I/O 不回滚。需另行应用选中候选并编译完整证明。
+在 file/line/column 指定语句之前试验一段多语句 Coq/Rocq 候选，或在 EOF 追加。原选中语句及后续源码不执行。重放真实前缀及其中的导入、scope 和局部假设，不修改源码。返回有长度限制的最终证明环境，包含局部假设、目标数量、错误和耗时。默认省略 steps。需要排查局部变化时，用 steps={start:2,end:3} 指定候选语句闭区间；Proof/Qed 和 bullets 也计入语句编号。区间查询不重复最终环境，但整个候选仍会执行。所有报告使用同一输出上限。用 goal 选择另一个剩余目标，用 hypotheses={start:1,end:8} 对上下文分页。再次查询会重新执行候选。允许未完成证明。未变化的前缀可以缓存；每个候选在隔离的临时 prover 中运行。候选的 Coq 状态会被丢弃，但 tactic/插件产生的外部 I/O 不回滚。需另行应用选中候选并编译完整证明。
 
 ```json
 {

@@ -39,7 +39,7 @@ The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-
 
 `rocq_try({file, line, column, code})` executes a candidate before the selected statement; EOF appends. The original selected statement and suffix are excluded. An earlier prefix failure prevents execution. Candidate rejection is normal feedback with local error coordinates and the last valid state; prefix, timeout, cancellation, protocol and process failures remain tool errors. The default report shows one final goal with indexed local hypotheses, grouping adjacent declarations of the same type and body. `goal` selects a remaining goal; `hypotheses: {start, end}` pages its context without repeating the conclusion. `steps: {start, end}` instead shows compact changes for an inclusive candidate-sentence interval, omitting the final environment. It cannot be combined with goal/context selection; the whole candidate still executes. Proof/Qed and bullets count as sentences. `maxTraceSteps` defaults to 5; `maxReportChars` bounds every complete report to 4000 Unicode characters by default (minimum 512), with explicit truncation and retained timing/retrieval instructions. An open proof without remaining goals still needs closure and final compilation.
 
-Each call starts a fresh prover and reads the current file once. The tool does not write candidate code to disk; it discards Coq state on exit. External I/O performed by tactics or plugins is not rolled back. Review a successful candidate, apply it separately, and compile the complete proof. Rebuild both the adapter and native executable when enabling this tool.
+Trials reuse unchanged prefixes by default, with at most 2 retained processes and a 300000 ms idle lifetime. Configure `cacheEnabled`, `cacheMaxEntries`, and `cacheIdleMs`; set `cacheEnabled: false` for one-shot execution. Every candidate runs in a disposable fork of its read-only prefix parent. Source or project changes and rebuilt loaded libraries invalidate reuse before candidate execution. A stale prefix is rebuilt once within the same query deadline. Busy cache entries use independent one-shot execution instead of queuing. The tool does not write candidate code to disk; it discards Coq state on exit. External I/O performed by tactics or plugins is not rolled back. Review a successful candidate, apply it separately, and compile the complete proof. Rebuild both the adapter and native executable when enabling this tool.
 
 -----
 
@@ -51,7 +51,7 @@ Each call starts a fresh prover and reads the current file once. The tool does n
 
 The [native sources and build workspace](native/README.md) live beside the adapter. The native process owns sentence parsing, checking, and printed snapshots. The tool validates its bounded JSON response and reconstructs adjacent states for a pure report formatter. A single displayed goal can be compared across changing evar identifiers without claiming goal ancestry. Unchanged prefix steps are folded with a visible count, and warnings/errors remain visible. The tool returns the report string as its canonical value, so Native and PTC consumers both receive compact text. Raw prover JSON stays execution-local. Trials parse and execute the prefix once in source order, stop before the selected statement, and then parse and execute candidate sentences in the same prover state. The selected statement and original suffix never enter syntax-stage execution. Reports use a virtual source buffer under the original file path; they do not reconstruct an environment from printed goals.
 
-Each call owns a managed process range, deadline, and cancellation. Plugin unload cancels active calls and waits for process cleanup; a timeout or inconsistent response never publishes a current state as trusted. [Process management](src/process.ts), [native validation](src/protocol.ts), and [report formatting](src/render.ts) own the details. Host presentation uses a generic read card for inspection and an execute card showing candidate code for trials; both link to the source location. Web uses its existing generic tool rendering.
+The plugin owns cached process ranges; each query owns its deadline and cancellation. Idle eviction and plugin unload terminate and await retained processes and their trial children. Plugin unload cancels active calls and waits for process cleanup; a timeout or inconsistent response never publishes a current state as trusted. [Process management](src/process.ts), [native validation](src/protocol.ts), and [report formatting](src/render.ts) own the details. Host presentation uses a generic read card for inspection and an execute card showing candidate code for trials; both link to the source location. Web uses its existing generic tool rendering.
 
 </details>
 
@@ -87,11 +87,11 @@ The schema stays stable while the registration remains unchanged. Reports append
 
 #### What the model sees
 
-The tool accepts `file`, `line`, `column`, `code`, and optional goal/context or sentence-interval selectors. Reports contain `State after candidate` or `Last valid state before error`, a deduplicated goal count, an indexed local context or selected changes, and `Elapsed`. Goal membership is counted once across focus groups. Trace deltas print changed goals without the old formula and reference a previously printed identical target; unchanged steps do not repeat their environment. Exact local-context prefixes repeated in Coq errors are replaced by a reference when the default final environment shows them. Candidate errors remain trial feedback; prefix and infrastructure failures set `isError: true`.
+The tool accepts `file`, `line`, `column`, `code`, and optional goal/context or sentence-interval selectors. Reports contain `State after candidate` or `Last valid state before error`, a deduplicated goal count, an indexed local context or selected changes, and `Elapsed`. Cached trials also show `Prefix cache: miss`, `hit`, or `bypass`. Goal membership is counted once across focus groups. Trace deltas print changed goals without the old formula and reference a previously printed identical target; unchanged steps do not repeat their environment. Exact local-context prefixes repeated in Coq errors are replaced by a reference when the default final environment shows them. Candidate errors remain trial feedback; prefix and infrastructure failures set `isError: true`.
 
 #### Token effect
 
-The schema and submitted candidate enter model history. Every response is bounded; final-state queries avoid intermediate history, and trace queries avoid repeating the final context. Repeating a query replays its prefix and candidate without calling a model inside the tool.
+The schema and submitted candidate enter model history. Every response is bounded; final-state queries avoid intermediate history, and trace queries avoid repeating the final context. Repeating a query can reuse its unchanged prefix but always executes the candidate again; the tool makes no model calls.
 
 #### KV Cache effect
 
@@ -104,7 +104,7 @@ The schema remains stable across trials; candidate arguments and reports append 
 The backend and deployment determine the available proof environment.
 
 - One plugin instance selects one backend environment; changing switches requires its matching native build and configuration.
-- Each call replays its prefix; there is no persistent prover, prefix cache, or incremental editor synchronization.
+- Prefix reuse requires Unix process forking. It is limited to the same file and position and invalidates on any source edit; there is no incremental editor synchronization. Prefixes containing `Load` or `Extra Dependency`, or unresolved dependency fingerprints, bypass reuse. Tactics/plugins that read untracked external inputs require `cacheEnabled: false`.
 - Snapshots contain printed goals and local hypotheses. They do not expose the entire global environment or infer relationships between replaced goal ids.
 - The native CLI rejects `par:` and requires compatible precompiled libraries. It is built separately from DSH.
 - No specialized Web proof card is provided; reports use the existing generic tool result.

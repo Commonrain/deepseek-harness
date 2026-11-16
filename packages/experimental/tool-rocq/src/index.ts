@@ -7,6 +7,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
+import { RocqPrefixCache } from './cache.ts'
 import { RocqProcessError, runQuery } from './process.ts'
 import type { RocqProcessSpec } from './process.ts'
 import type { RocqQuery, RocqTrialQuery } from './process.ts'
@@ -45,6 +46,12 @@ export interface Config {
   maxReportChars?: number
   /** Maximum candidate sentences shown in a requested trace interval (default 5). */
   maxTraceSteps?: number
+  /** Reuse read-only prefixes for rocq_try (default true). */
+  cacheEnabled?: boolean
+  /** Maximum retained prefix processes (default 2). */
+  cacheMaxEntries?: number
+  /** Idle prefix lifetime (default 300000 ms). */
+  cacheIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }
@@ -54,6 +61,7 @@ export const Config: z<Config> = z.object({
   opamSwitch: z.string(), opamCommand: z.string().default('opam'), projectRoot: z.string(), coqArgs: z.array(String).default([]),
   timeoutMs: z.number().default(60_000), graceMs: z.number().default(2_000), maxEvents: z.number().default(1_000_000),
   maxStdoutBytes: z.number().default(16_000_000), maxReportChars: z.number().default(4_000),
+  cacheEnabled: z.boolean().default(true), cacheMaxEntries: z.number().default(2), cacheIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
 })
 
@@ -86,22 +94,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (!resolved[field].trim()) throw new Error(`tool-rocq: ${field} must be nonempty`)
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
-  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps'] as const) {
+  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries', 'cacheIdleMs'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
-  for (const field of ['timeoutMs', 'graceMs'] as const) {
+  for (const field of ['timeoutMs', 'graceMs', 'cacheIdleMs'] as const) {
     if (resolved[field] > 2_147_483_647) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
   if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
   const lifetime = new AbortController()
   const active = new Set<Promise<string>>()
+  let cache: RocqPrefixCache | undefined
   ctx.on('internal/plugin', (fiber) => {
     if (fiber === ctx.fiber && fiber.uid === null) lifetime.abort(new RocqProcessError('DISPOSED', 'rocq_inspect plugin was unloaded.'))
   })
   ctx.effect(() => async () => {
     lifetime.abort(new RocqProcessError('DISPOSED', 'rocq_inspect plugin was unloaded.'))
     // Calls report their own failures; unload waits until all process cleanup has settled.
-    await Promise.allSettled([...active])
+    const [cleanup] = await Promise.allSettled([cache?.dispose(), ...active])
+    if (cleanup.status === 'rejected') throw cleanup.reason
   })
   const cwdTarget = await ctx.fs.resolve(resolved.cwd, { signal: lifetime.signal })
   if ((await ctx.fs.stat(cwdTarget, lifetime.signal))?.type !== 'directory') throw new Error('tool-rocq: cwd must be an existing directory')
@@ -121,6 +131,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     maxReportChars: resolved.maxReportChars, maxStderrBytes: resolved.maxStderrBytes,
     ...projectRoot === undefined ? {} : { projectRoot } }
   lifetime.signal.throwIfAborted()
+  if (resolved.cacheEnabled) cache = new RocqPrefixCache(ctx.subprocess, spec,
+    { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
   const execute = async (request: RocqQuery | RocqTrialQuery, exec: ToolRunContext): Promise<string> => {
     const pending = (async (): Promise<string> => {
       const signal = AbortSignal.any([exec.signal, lifetime.signal])
@@ -130,7 +142,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const directory = await ctx.workingDirectory.ensure(exec.agent, signal)
       const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
       if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new Error(`${tool} source is not a regular file: ${request.file}`)
-      return runQuery(ctx.subprocess, spec, { ...request, file: ctx.fs.processPath(target) }, signal)
+      const canonical = { ...request, file: ctx.fs.processPath(target) }
+      return cache && 'code' in canonical ? cache.run(canonical, signal) : runQuery(ctx.subprocess, spec, canonical, signal)
     })()
     active.add(pending)
     try {
@@ -157,7 +170,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns a bounded final proof environment with local hypotheses, goal counts, errors and elapsed time. Omit steps by default. For debugging, select an inclusive candidate-sentence interval with steps={start:2,end:3}; Proof/Qed and bullets count as sentences. Trace queries omit the final environment to avoid repetition; the complete candidate still executes. All reports have the same output limit. Use goal to select another remaining goal and hypotheses={start:1,end:8} to page its context. Repeating a query re-executes the candidate. Incomplete proofs are allowed. Each call uses a disposable prover; Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
+    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns a bounded final proof environment with local hypotheses, goal counts, errors and elapsed time. Omit steps by default. For debugging, select an inclusive candidate-sentence interval with steps={start:2,end:3}; Proof/Qed and bullets count as sentences. Trace queries omit the final environment to avoid repetition; the complete candidate still executes. All reports have the same output limit. Use goal to select another remaining goal and hypotheses={start:1,end:8} to page its context. Repeating a query re-executes the candidate. Incomplete proofs are allowed. Unchanged prefixes may be cached; each candidate runs in an isolated disposable prover. Candidate Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
     parameters: {
       file: { type: 'string', required: true, description: 'Coq/Rocq .v source file, absolute or session-relative.' },
       line: { type: 'integer', required: true, description: 'One-based line inside the statement to replace, or EOF.' },

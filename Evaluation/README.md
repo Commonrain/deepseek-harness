@@ -139,4 +139,4 @@ The keyless tests cover proof restrictions, fixed-upstream routing, complete rea
 
 `smoke_tools.py` makes real API and local-model requests. Its separate diagnostic prompt requires successful calls to both tools and a passing proof; results go under `runs/tools-smoke/`. This prompt is not used by the comparative evaluation.
 
-`python3 Evaluation/tests/smoke_try.py` makes real DeepSeek API requests inside the same Docker jail. It checks rejected and accepted candidate calls, unchanged source, and an independently graded final proof. It uses a synthetic task and does not affect comparative benchmark scores. Logs go under `Evaluation/runs/rocq-try-smoke/`.
+`python3 Evaluation/tests/smoke_try.py` makes real DeepSeek API requests inside the same Docker jail. It checks rejected and accepted candidate calls, a prefix-cache miss followed by a hit, unchanged source, and an independently graded final proof. It uses a synthetic task and does not affect comparative benchmark scores. Logs go under `Evaluation/runs/rocq-try-smoke/`.

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/rocq-prefix-cache/guide.md
+/:
+  en: 833253406272bd96
+  zh: 8c8d2d4f8e82f2fd
+/rocq-prefix-cache-backend:
+  en: 771d39657ed996b2
+  zh: 66b4b231ae96c1f5
+/rocq-prefix-cache-backend/change:
+  en: 3bde55ba0164fd6e
+  zh: e3801c9f417c98f2
+/rocq-prefix-cache-backend/migration:
+  en: bb6031e9f99a56ce
+  zh: 0648cb74b897ef54

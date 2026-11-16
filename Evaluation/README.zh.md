@@ -139,4 +139,4 @@ python3 Evaluation/tests/smoke_tools.py --id 1 --max-seconds 240
 
 `smoke_tools.py` 会调用真实 API 和本地模型。其独立诊断提示要求两个工具均调用成功且证明通过；结果位于 `runs/tools-smoke/`。正式比较评测不使用此诊断提示。
 
-`python3 Evaluation/tests/smoke_try.py` 在同样的 Docker 隔离中调用真实 DeepSeek API。它检查失败和成功候选调用、源码不变，以及独立评分的最终证明。它使用合成任务，不影响正式 benchmark 成绩。日志位于 `Evaluation/runs/rocq-try-smoke/`。
+`python3 Evaluation/tests/smoke_try.py` 在同样的 Docker 隔离中调用真实 DeepSeek API。它检查失败和成功候选调用、前缀缓存先未命中后命中、源码不变，以及独立评分的最终证明。它使用合成任务，不影响正式 benchmark 成绩。日志位于 `Evaluation/runs/rocq-try-smoke/`。

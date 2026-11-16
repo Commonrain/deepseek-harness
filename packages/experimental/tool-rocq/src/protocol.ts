@@ -75,7 +75,7 @@ export function parseResponse(text: string): RocqBackendResponse {
   return response.parse(value)
 }
 
-const trialCommon = z.object({ schemaVersion: z.literal(1), operation: z.literal('try'), sourceVersion: z.string(),
+const trialCommon = z.object({ schemaVersion: z.literal(1), operation: z.literal('try'), cache: z.enum(['miss', 'hit', 'bypass']).optional(), sourceVersion: z.string(),
   anchor: z.object({ start: position, end: position }).nullable(), candidateStart: position,
   initialState: state, lastSuccessfulState: state, changes: z.array(record),
   timing: z.object({ prefixSeconds: z.number().nonnegative(), candidateSeconds: z.number().nonnegative(),

@@ -64,7 +64,7 @@ runtime_dir.mkdir(parents=True, exist_ok=True)
 write_if_changed(runtime_dir / "dune", f'''(library
  (name proof_runtime)
  (preprocess ({cookie[1:-1]}))
- (libraries dm protocol unix uutf yojson {runtime}.sysinit))
+ (libraries dm protocol unix uutf yojson findlib {runtime}.sysinit))
 ''')
 write_if_changed(runtime_dir / "build_info.ml", f'''(** Toolchain used to compile this executable. *)
 let rocq_version = {json.dumps(version)}
@@ -73,8 +73,8 @@ let opam_switch_prefix = {('Some ' + json.dumps(os.environ['OPAM_SWITCH_PREFIX']
 ''')
 write_if_changed(root / "ProofStateDiff/dune", '''(library
  (name proof_state_diff_core)
- (modules snapshot diff inspect trial)
- (libraries proof_runtime dm protocol unix yojson))
+ (modules snapshot diff inspect trial cache)
+ (libraries proof_runtime dm protocol unix yojson findlib))
 
 (executable
  (name proof_state_diff)

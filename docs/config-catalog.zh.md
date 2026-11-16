@@ -4369,7 +4369,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-rocq`
 
 - `inject`: `tools` · `subprocess` · `fs` · `workingDirectory`
-- `source`: [`packages/experimental/tool-rocq/src/index.ts:21`](../packages/experimental/tool-rocq/src/index.ts)
+- `source`: [`packages/experimental/tool-rocq/src/index.ts:22`](../packages/experimental/tool-rocq/src/index.ts)
 
 ```ts config-catalog
 /** Native toolchain selection and explicit acquisition/execution budgets. */
@@ -4400,6 +4400,12 @@ export interface Config {
   maxReportChars?: number
   /** Maximum candidate sentences shown in a requested trace interval (default 5). */
   maxTraceSteps?: number
+  /** Reuse read-only prefixes for rocq_try (default true). */
+  cacheEnabled?: boolean
+  /** Maximum retained prefix processes (default 2). */
+  cacheMaxEntries?: number
+  /** Idle prefix lifetime (default 300000 ms). */
+  cacheIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }

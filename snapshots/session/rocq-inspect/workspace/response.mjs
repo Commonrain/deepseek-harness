@@ -1,4 +1,5 @@
 // Deterministic external prover response used by keyless DSH composition tests.
+import { createInterface } from 'node:readline'
 import { readFileSync, writeFileSync } from 'node:fs'
 const flag = name => {
   const index = process.argv.indexOf(name)
@@ -10,6 +11,16 @@ const argsFile = flag('--record-args')
 if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)), { flag: 'wx', mode: 0o600 })
 if (process.argv.includes('--fixture-hang')) {
   setInterval(() => {}, 60_000)
+} else if (process.argv.includes('--cache-worker')) {
+  process.stdout.write('{"schemaVersion":1,"operation":"cache-ready"}\n')
+  let count = 0
+  for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+    const { code } = JSON.parse(line)
+    const failed = code.includes('exact 0.')
+    const result = JSON.parse(readFileSync(failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
+    result.cache = count++ === 0 ? 'miss' : 'hit'
+    process.stdout.write(JSON.stringify({ exitCode: failed ? 3 : 0, result }) + '\n')
+  }
 } else if (process.argv.includes('--try-stdin')) {
   const code = readFileSync(0, 'utf8')
   const failed = code.includes('exact 0.')
