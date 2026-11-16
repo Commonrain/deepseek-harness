@@ -388,3 +388,63 @@ it('reports prefix cleanup failure through the owning plugin lifecycle', async (
   await entry.fiber.dispose()
   expect(errors.mock.calls.flat().some(error => error instanceof Error && error.message.includes('Prefix process cleanup failed'))).toBe(true)
 })
+
+
+it.each([false, true])('reads retained rejected trials without re-executing code or accessing current files (prefix cache=%s)', async (cacheEnabled) => {
+  const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
+  const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
+  const { ctx, trial, directory } = await mount({ cacheEnabled,
+    ...cacheEnabled ? { binaryArgs: [cacheScript, '--fixture-response', fixture] } : { binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] } })
+  const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+  try {
+    const result = await trial()
+    expect(result.isError).toBe(false)
+    if (typeof result.value !== 'string') throw new Error('Expected trial report')
+    const reference = result.value.match(/Result: ([a-f0-9]{64})/)?.[1]
+    expect(reference).toBeDefined()
+    const count = spawn.mock.calls.length
+    await rm(join(directory, 'Subject.v'))
+    const page = await trial({ result: reference, hypotheses: { start: 1, end: 1 } })
+    expect(page.isError).toBe(false)
+    expect(page.value).toContain('not re-executed')
+    expect(page.value).toContain('Source may have changed')
+    expect(page.value).toContain('Conclusion omitted')
+    const trace = await trial({ result: reference, steps: { start: 1, end: 1 } })
+    expect(trace.isError).toBe(false)
+    expect(trace.value).toContain('Candidate steps 1-1:')
+    expect(spawn.mock.calls.length).toBe(count)
+    const another = await ctx.agentLoop.create(SessionId('other-agent'), {}, { cwd: directory })
+    const denied = await executeToolFixture(ctx, { name: 'rocq_try', callId: ToolCallId('other-result'),
+      arguments: { result: reference }, signal: new AbortController().signal, agent: another })
+    expect(denied.isError).toBe(true)
+    expect(denied.error?.info).toMatchObject({ code: 'ROCQ_RESULT_UNAVAILABLE' })
+    expect(ctx.tools.get('rocq_try')?.presentCall?.({ result: reference })).toMatchObject({ kind: 'read', locations: [] })
+  } finally { spawn.mockRestore() }
+})
+
+it('rejects ambiguous trial/read modes and conflicting view selectors before execution', async () => {
+  const { ctx, trial } = await mount()
+  const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+  try {
+    for (const args of [{}, { result: 'missing', code: 'idtac.' }, { result: 'missing', goals: { start: 1, end: 2 }, goal: 1 },
+      { result: 'missing', steps: { start: 1, end: 2 }, goals: { start: 1, end: 2 } }, { result: 'missing' }]) {
+      expect((await trial(args)).isError).toBe(true)
+    }
+    expect(spawn).not.toHaveBeenCalled()
+  } finally { spawn.mockRestore() }
+})
+
+
+it('supports goal intervals on retained views and reports agentless reads', async () => {
+  const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
+  const { ctx, trial } = await mount({ binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
+  const first = await trial()
+  if (typeof first.value !== 'string') throw new Error('Expected trial report')
+  const result = first.value.match(/Result: ([a-f0-9]{64})/)![1]!
+  expect((await trial({ result, goals: { start: 1, end: 1 } })).value).toContain('Goal 1/1')
+  const missingAgent = await executeToolFixture(ctx, { name: 'rocq_try', callId: ToolCallId('agentless-read'),
+    arguments: { result }, signal: new AbortController().signal })
+  expect(missingAgent.isError).toBe(true)
+  expect(missingAgent.error?.message).toContain('requires a calling agent')
+  expect(ctx.tools.get('rocq_try')?.presentCall?.({ file: 'Subject.v' })).toMatchObject({ locations: [{ path: 'Subject.v' }] })
+})

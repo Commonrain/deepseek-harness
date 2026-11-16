@@ -2588,12 +2588,33 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在 file/line/column 指定语句之前试验一段多语句 Coq/Rocq 候选，或在 EOF 追加。原选中语句及后续源码不执行。重放真实前缀及其中的导入、scope 和局部假设，不修改源码。返回有长度限制的最终证明环境，包含局部假设、目标数量、错误和耗时。默认省略 steps。需要排查局部变化时，用 steps={start:2,end:3} 指定候选语句闭区间；Proof/Qed 和 bullets 也计入语句编号。区间查询不重复最终环境，但整个候选仍会执行。所有报告使用同一输出上限。用 goal 选择另一个剩余目标，用 hypotheses={start:1,end:8} 对上下文分页。再次查询会重新执行候选。允许未完成证明。未变化的前缀可以缓存；每个候选在隔离的临时 prover 中运行。候选的 Coq 状态会被丢弃，但 tactic/插件产生的外部 I/O 不回滚。需另行应用选中候选并编译完整证明。
+在 file/line/column 所指定语句之前（或 EOF）试验 Coq/Rocq 候选，排除原语句和后续源码，保留真实前缀中的导入、scope 和假设。新试验需传 file、line、column、code。默认返回有长度上限的多目标总览、去重的共享上下文、诊断和耗时，以及 result 引用。细读时只传 result 和选择器，省略文件、位置、代码；候选绝不重跑。快照标明源码版本，可能与当前源码不同，引用可能过期或被淘汰。goals={start,end} 选择目标闭区间，goal=N 选择单个目标；goal 配合 hypotheses={start,end} 分页读取编号上下文，不重复结论。steps={start,end} 单独读取候选语句变化，Proof/Qed 和 bullet 也计数，不能与目标/上下文选择混用。所有报告共用输出上限。未完成或被拒绝的候选返回最后有效状态。未变化的前缀可以缓存；每次新试验仍在隔离的 prover 中完整执行候选，不编辑源码，并丢弃 prover 状态。tactic/插件的外部 I/O 不回滚。选中的代码需另行应用并编译。高成本自动化或构造 witness 前，应比较逻辑分支以及可用的假设和引理；产生不必要义务时重新考虑路线。
 
 ```json
 {
   "type": "object",
   "properties": {
+    "result": {
+      "type": "string",
+      "description": "Read a retained trial without execution. Supply selectors only; omit file, line, column and code."
+    },
+    "goals": {
+      "type": "object",
+      "description": "Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
     "file": {
       "type": "string",
       "description": "Coq/Rocq .v source file, absolute or session-relative."
@@ -2629,7 +2650,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     },
     "goal": {
       "type": "integer",
-      "description": "One-based remaining goal to display without steps; default 1. Goals are deduplicated across focus groups."
+      "description": "One-based remaining goal to display without steps; omit for all goals. Goals are deduplicated across focus groups."
     },
     "hypotheses": {
       "type": "object",
@@ -2648,19 +2669,13 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
         "end"
       ]
     }
-  },
-  "required": [
-    "file",
-    "line",
-    "column",
-    "code"
-  ]
+  }
 }
 ```
 
-来源：[`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
 
-schema 采集仅将 Node 解析为可执行程序，不执行查询。部署时选择独立编译的 ProofStateDiff 程序及匹配的 Coq/Rocq 环境。
+The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment.
 
 <a id="deepseek-aidsh-experimental-tool-worktree"></a>
 

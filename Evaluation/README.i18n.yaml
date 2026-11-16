@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write Evaluation/README.md
 /proof-generation-evaluation:
-  en: 820c47c23f1de74f
-  zh: 5f10461fa4e37885
+  en: 74005c8ceec3e15e
+  zh: 5bc2200391147d07
 /proof-generation-evaluation/summary:
   en: a166471361c060fb
   zh: 212a4006f481b5a2

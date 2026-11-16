@@ -2,6 +2,8 @@
 
 English | [中文](README.zh.md)
 
+The enhanced prompt compares logical alternatives before costly proof construction and uses retained `rocq_try` result references for additional goal/context views without re-executing candidates. See the [Rocq adapter](../packages/experimental/tool-rocq/README.md) for selectors and snapshot retention.
+
 ## Summary
 
 Compare a pinned npm DSH release (`native`) with the current source build plus `rocq_inspect`, `rocq_try`, and `proof_search` (`tools`). Each attempt starts with a fresh minimal project and DSH home. Results retain proof checks, agent duration, API usage, reasoning, tool calls, and complete session files. Adapters support CoqStoq and PV-bench T3/Rocq with the same isolation, timing, logs, and API accounting.

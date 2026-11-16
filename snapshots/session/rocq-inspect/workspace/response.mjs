@@ -16,8 +16,9 @@ if (process.argv.includes('--fixture-hang')) {
   let count = 0
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     const { code } = JSON.parse(line)
+    const multiple = flag('--file')?.endsWith('Multi.v')
     const failed = code.includes('exact 0.')
-    const result = JSON.parse(readFileSync(failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
+    const result = JSON.parse(readFileSync(multiple ? './trial-multi.json' : failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
     result.cache = count++ === 0 ? 'miss' : 'hit'
     process.stdout.write(JSON.stringify({ exitCode: failed ? 3 : 0, result }) + '\n')
   }

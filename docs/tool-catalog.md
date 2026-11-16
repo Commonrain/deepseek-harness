@@ -2582,12 +2582,33 @@ Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimenta
 
 ### `rocq_try`
 
-Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns a bounded final proof environment with local hypotheses, goal counts, errors and elapsed time. Omit steps by default. For debugging, select an inclusive candidate-sentence interval with steps={start:2,end:3}; Proof/Qed and bullets count as sentences. Trace queries omit the final environment to avoid repetition; the complete candidate still executes. All reports have the same output limit. Use goal to select another remaining goal and hypotheses={start:1,end:8} to page its context. Repeating a query re-executes the candidate. Incomplete proofs are allowed. Unchanged prefixes may be cached; each candidate runs in an isolated disposable prover. Candidate Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.
+Try Coq/Rocq code before the statement at file/line/column, or append at EOF. The selected statement and suffix are excluded; the real prefix preserves imports, scopes and hypotheses. Supply file, line, column and code for a new trial. Default feedback gives a bounded multi-goal overview with shared context once, diagnostics and elapsed time. Returns a result reference: to read other views, supply only result and selectors, without file/line/column/code; this never re-executes the candidate. Frozen results identify their source version and may differ from current source; references expire or are evicted. Select goals={start,end} for an inclusive goal interval, goal=N for one goal, or goal=N with hypotheses={start,end} to page its numbered context without repeating its conclusion. Use steps={start,end} for candidate-sentence changes (including Proof/Qed and bullets), separately from goal/context selectors. All reports share one output limit. Incomplete proofs and ordinary rejected candidates return the last valid state. Unchanged prefixes may be cached, but every new trial executes its complete candidate in an isolated prover. Source is not edited; prover state is discarded. External I/O by tactics/plugins is not rolled back. Apply chosen edits separately and compile. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas; reconsider a route that creates unnecessary obligations.
 
 ```json
 {
   "type": "object",
   "properties": {
+    "result": {
+      "type": "string",
+      "description": "Read a retained trial without execution. Supply selectors only; omit file, line, column and code."
+    },
+    "goals": {
+      "type": "object",
+      "description": "Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    },
     "file": {
       "type": "string",
       "description": "Coq/Rocq .v source file, absolute or session-relative."
@@ -2623,7 +2644,7 @@ Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column,
     },
     "goal": {
       "type": "integer",
-      "description": "One-based remaining goal to display without steps; default 1. Goals are deduplicated across focus groups."
+      "description": "One-based remaining goal to display without steps; omit for all goals. Goals are deduplicated across focus groups."
     },
     "hypotheses": {
       "type": "object",
@@ -2642,13 +2663,7 @@ Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column,
         "end"
       ]
     }
-  },
-  "required": [
-    "file",
-    "line",
-    "column",
-    "code"
-  ]
+  }
 }
 ```
 

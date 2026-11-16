@@ -197,3 +197,54 @@ it('accepts both a complete hypothesis interval and one starting at the first de
   expect(whole).not.toContain('Showing hypotheses')
   expect(whole).toContain('[2] HP : P')
 })
+
+
+it('shows a bounded multi-goal overview with an identical shared context once and explicit per-goal differences', () => {
+  const response = fixture('trial-failure')
+  const state: RocqProofState = { proof: { goals: [1, 2, 3].map(id => ({ id: brandNumber<RocqGoalId>(id), name: null,
+    goal: `conclusion_${id}`,
+    hypotheses: [{ names: ['x'], type: 'nat', body: null }, { names: ['H'], type: id === 3 ? 'x = 1' : 'x = 0', body: null }],
+  })), unfocusedGoals: [], shelvedGoals: [], givenUpGoals: [] } }
+  response.initialState = state; response.lastSuccessfulState = state; response.changes = []
+  const text = report(response, { ...view, goal: null })
+  expect(text).toContain('Goals 1-3/3:')
+  for (const id of [1, 2, 3]) expect(text).toContain(`conclusion_${id}`)
+  expect(text.match(/x : nat/g)).toHaveLength(1)
+  expect(text).toContain('Goal 3 additional context:')
+  expect(text).toContain('[2] H : x = 1')
+  const selection = report(response, { ...view, goal: null, goals: { start: 2, end: 3 } })
+  expect(selection).not.toContain('conclusion_1')
+  expect(selection).toContain('conclusion_2')
+  expect(selection).toContain('conclusion_3')
+  state.proof!.goals[0]!.goal = '🧪'.repeat(20_000)
+  const long = report(response, { ...view, goal: null })
+  expect(Array.from(long).length).toBeLessThanOrEqual(4_000)
+  expect(long).toContain('[select goal=1]')
+  expect(long).toContain('conclusion_3')
+})
+
+it('keeps result references and original timing within the smallest report budget', () => {
+  const response = fixture('trial-failure')
+  if (response.status !== 'error') throw new Error('Expected failed trial')
+  response.error.message = '🧪'.repeat(20_000)
+  const text = renderTrial(response, view, 512, { result: 'a'.repeat(64), read: true })
+  expect(Array.from(text).length).toBeLessThanOrEqual(512)
+  expect(text).toContain('not re-executed')
+  expect(text).toContain('Result: ' + 'a'.repeat(64))
+  expect(text).toContain('Original trial elapsed:')
+})
+
+
+it('keeps independent goal contexts separate and supports empty or shorter contexts', () => {
+  const response = fixture('trial-failure')
+  const state: RocqProofState = { proof: { goals: [1, 2].map(id => ({ id: brandNumber<RocqGoalId>(id), name: null,
+    goal: `G${id}`, hypotheses: id === 1 ? [{ names: ['x'], type: 'nat', body: null }] : [],
+  })), unfocusedGoals: [], shelvedGoals: [], givenUpGoals: [] } }
+  response.initialState = state; response.lastSuccessfulState = state; response.changes = []
+  const text = report(response, { ...view, goal: null })
+  expect(text).not.toContain('Shared context:')
+  expect(text).toContain('Goal 1 additional context:')
+  expect(text).not.toContain('Goal 2 additional context:')
+  state.proof!.goals[0]!.hypotheses = []
+  expect(report(response, { ...view, goal: null })).toContain('Context: 0 hypothesis(es).')
+})

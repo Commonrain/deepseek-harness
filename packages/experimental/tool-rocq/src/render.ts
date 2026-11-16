@@ -227,7 +227,9 @@ export interface RocqTrialView {
   /** Optional candidate sentences whose changes should be printed. */
   readonly steps: RocqRange | null
   /** One-based goal in active, unfocused, shelved, then given-up order, without duplicates. */
-  readonly goal: number
+  readonly goal: number | null
+  /** Optional goal interval; null goal without an interval selects all remaining goals. */
+  readonly goals?: RocqRange | null
   /** Optional local hypotheses of the selected final goal. */
   readonly hypotheses: RocqRange | null
 }
@@ -251,7 +253,7 @@ function compactContext(goal: RocqGoal, range: RocqRange | null): string[] {
   ...range && (start > 0 || end < hyps.length) ? [`Showing hypotheses ${range.start}-${Math.min(end, hyps.length)} only.`] : []]
 }
 
-function finalEnvironment(state: RocqProofState, view: RocqTrialView): string[] {
+function finalEnvironment(state: RocqProofState, view: RocqTrialView, maxReportChars: number): string[] {
   if (state.proof === null) return ['No active proof.']
   const goals = [...entries(state).values()]
   if (goals.length === 0) return ['Proof is open with no remaining goals.']
@@ -259,11 +261,39 @@ function finalEnvironment(state: RocqProofState, view: RocqTrialView): string[] 
   const lines = [`Remaining goals: ${goals.length} (active: ${count('goals')}; unfocused: ${count('unfocusedGoals')}; ` +
     `shelved: ${count('shelvedGoals')}; given-up: ${count('givenUpGoals')}).`]
   if (view.steps) return lines
-  const selected = goals[view.goal - 1]
-  if (!selected) return [...lines, `Goal ${view.goal} is unavailable; select goal between 1 and ${goals.length}.`]
-  return [...lines, `Goal ${view.goal}/${goals.length} (${LABELS[category(selected)].toLowerCase()}):`,
-    ...view.hypotheses ? ['Conclusion omitted while paging hypotheses.'] : [`⊢ ${selected.goal.goal}`],
-    ...compactContext(selected.goal, view.hypotheses)]
+  const start = view.goal ?? view.goals?.start ?? 1
+  const end = view.goal ?? view.goals?.end ?? goals.length
+  const selected = goals.slice(start - 1, end)
+  const firstEntry = selected[0]
+  if (!firstEntry) return [...lines, `Goal ${start} is unavailable; select goal between 1 and ${goals.length}.`]
+  if (selected.length === 1) return [...lines, `Goal ${start}/${goals.length} (${LABELS[category(firstEntry)].toLowerCase()}):`,
+    ...view.hypotheses ? ['Conclusion omitted while paging hypotheses.'] : [`⊢ ${firstEntry.goal.goal}`],
+    ...compactContext(firstEntry.goal, view.hypotheses)]
+  // Share only an identical ordered prefix so dependencies and hypothesis indices remain meaningful.
+  const first = firstEntry.goal
+  let shared = 0
+  for (const [index, hyp] of first.hypotheses.entries()) {
+    if (!selected.every((entry) => {
+      const other = entry.goal.hypotheses[index]
+      return other !== undefined && hypothesis(other) === hypothesis(hyp)
+    })) break
+    shared++
+  }
+  const goalBudget = Math.max(40, Math.floor(maxReportChars / (2 * selected.length)))
+  const conclusion = (entry: Entry, index: number): string => {
+    const text = Array.from(entry.goal.goal)
+    return text.length <= goalBudget ? entry.goal.goal : text.slice(0, goalBudget).join('') + ` … [select goal=${start + index}]`
+  }
+  lines.push(`Goals ${start}-${Math.min(end, goals.length)}/${goals.length}:`,
+    ...selected.map((entry, index) => `Goal ${start + index} (${LABELS[category(entry)].toLowerCase()}): ⊢ ${conclusion(entry, index)}`))
+  if (shared) lines.push('Shared context:', ...compactContext(first, { start: 1, end: shared }))
+  for (const [index, entry] of selected.entries()) {
+    const length = entry.goal.hypotheses.length
+    if (length > shared) lines.push(`Goal ${start + index} additional context:`,
+      ...compactContext(entry.goal, { start: shared + 1, end: length }))
+  }
+  if (!shared && selected.every(entry => entry.goal.hypotheses.length === 0)) lines.push('Context: 0 hypothesis(es).')
+  return lines
 }
 
 function compactGoalChanges(before: RocqGoal, after: RocqGoal, printGoal: (text: string) => string): string[] {
@@ -314,14 +344,19 @@ function compactChanges(before: RocqProofState, after: RocqProofState, delta: Ro
  * @param response - Validated trial response.
  * @param view - Resolved goal, local-hypothesis interval, and optional candidate-sentence interval.
  * @param maxReportChars - Complete report limit in Unicode characters, at least 512.
+ * @param snapshot - Retained result reference and whether this call only reads its frozen state.
  * @returns Bounded state, diagnostics and selected deltas, without unselected intermediate states; truncation is explicit.
  * @throws If the candidate deltas disagree with the last trusted state.
  */
-export function renderTrial(response: RocqTrialResponse, view: RocqTrialView, maxReportChars: number): string {
+export function renderTrial(
+  response: RocqTrialResponse, view: RocqTrialView, maxReportChars: number, snapshot?: { result: string; read: boolean },
+): string {
   const prefixFailed = response.status === 'error' && response.error.phase === 'prefix'
-  const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : 'Candidate trial; source edits were not applied.']
+  const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : snapshot?.read
+    ? 'Frozen trial result; candidate was not re-executed. Source may have changed.' : 'Candidate trial; source edits were not applied.',
+  ...snapshot ? [`Source version: ${JSON.stringify(Array.from(response.sourceVersion).slice(0, 64).join(''))}.`] : []]
   const current = response.status === 'ok' ? response.state : response.lastSuccessfulState
-  const selectedGoal = [...entries(current).values()][view.goal - 1]
+  const selectedGoal = [...entries(current).values()][(view.goal ?? view.goals?.start ?? 1) - 1]
   const contextPrefix = !view.steps && !view.hypotheses && selectedGoal
     ? ['In environment', ...selectedGoal.goal.hypotheses.map(hypothesis), ''].join('\n') : null
   const diagnostic = (message: string): string => {
@@ -370,17 +405,18 @@ export function renderTrial(response: RocqTrialResponse, view: RocqTrialView, ma
       ...(failure.details.diagnostics ?? []).map(item => `${item.severity}: ${diagnostic(item.message)}`))
   }
   lines.push(response.status === 'ok' ? 'State after candidate:' : 'Last valid state before error:',
-    ...finalEnvironment(current, view), ...notes)
+    ...finalEnvironment(current, view, maxReportChars), ...notes)
   if (view.steps) lines.push(`Candidate steps ${view.steps.start}-${view.steps.end}:`,
     ...trace.length ? trace : ['No successful candidate sentences were reached in this interval.'])
   const footer = ['Source unchanged; prover state discarded. Apply chosen edits and compile.',
     ...response.cache === undefined ? [] : [`Prefix cache: ${response.cache}.`],
-    `Elapsed: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; ` +
+    ...snapshot ? [`Result: ${snapshot.result}`] : [],
+    `${snapshot?.read ? 'Original trial elapsed' : 'Elapsed'}: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; ` +
     `candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
-    'Select goal=N, hypotheses={start,end}, or steps={start,end} for focused feedback.'].join('\n')
+    'Read result with goals={start,end}, goal=N, hypotheses={start,end} or steps={start,end}.'].join('\n')
   const body = lines.join('\n').trim()
   const characters = Array.from(body)
-  const available = maxReportChars - footer.length - 1
-  const marker = '\n[Report truncated; narrow hypotheses/steps or select another goal.]'
+  const available = maxReportChars - Array.from(footer).length - 1
+  const marker = '\n[Report truncated; select goals, hypotheses or steps.]'
   return (characters.length <= available ? body : characters.slice(0, available - marker.length).join('') + marker) + '\n' + footer
 }

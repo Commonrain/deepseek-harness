@@ -1,0 +1,527 @@
+{
+  "schemaVersion": 1,
+  "operation": "try",
+  "status": "ok",
+  "file": "/home/zjy/Desktop/RSI/Reference/deepseek-harness/snapshots/session/rocq-inspect/workspace/Multi.v",
+  "sourceVersion": "md5:31879a526d82b2cadb2db9aaac3efdea",
+  "anchor": {
+    "start": {
+      "line": 3,
+      "column": 3,
+      "byte": 68
+    },
+    "end": {
+      "line": 3,
+      "column": 20,
+      "byte": 85
+    }
+  },
+  "candidateStart": {
+    "line": 4,
+    "column": 1,
+    "byte": 69
+  },
+  "initialState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P Q : Prop, P -> Q -> P /\\ Q",
+          "hypotheses": []
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P Q : Prop, P -> Q -> P /\\ Q",
+          "hypotheses": []
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "state": {
+    "proof": {
+      "goals": [
+        {
+          "id": 7,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": null,
+          "goal": "Q",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 7,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": null,
+          "goal": "Q",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "lastSuccessfulState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 7,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": null,
+          "goal": "Q",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 7,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": null,
+          "goal": "Q",
+          "hypotheses": [
+            {
+              "names": [
+                "P",
+                "Q"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "HQ"
+              ],
+              "type": "Q",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 3,
+        "text": "intros P Q HP HQ.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 1,
+            "byte": 69
+          },
+          "end": {
+            "line": 4,
+            "column": 18,
+            "byte": 86
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 5,
+            "name": null,
+            "goal": "P /\\ Q",
+            "hypotheses": [
+              {
+                "names": [
+                  "P",
+                  "Q"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "Q",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P Q : Prop, P -> Q -> P /\\ Q",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            5
+          ],
+          "unfocusedGoals": [
+            5
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 4,
+        "text": "split.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 19,
+            "byte": 87
+          },
+          "end": {
+            "line": 4,
+            "column": 25,
+            "byte": 93
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 7,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P",
+                  "Q"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "Q",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          },
+          {
+            "id": 8,
+            "name": null,
+            "goal": "Q",
+            "hypotheses": [
+              {
+                "names": [
+                  "P",
+                  "Q"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "Q",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 5,
+            "name": null,
+            "goal": "P /\\ Q",
+            "hypotheses": [
+              {
+                "names": [
+                  "P",
+                  "Q"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "Q",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            7,
+            8
+          ],
+          "unfocusedGoals": [
+            7,
+            8
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    }
+  ],
+  "timing": {
+    "prefixSeconds": 0.02,
+    "candidateSeconds": 0.01,
+    "totalSeconds": 0.03
+  }
+}

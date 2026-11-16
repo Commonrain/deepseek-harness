@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+增强组 Prompt 在高成本证明构造前比较逻辑分支，并使用 `rocq_try` 结果引用读取其他目标/上下文，避免重跑候选。选择器和快照保留规则见 [Rocq 适配器](../packages/experimental/tool-rocq/README.zh.md)。
+
 ## 概述
 
 比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`rocq_try`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。适配器支持 CoqStoq 和 PV-bench T3/Rocq，共用隔离、计时、日志和 API 统计。

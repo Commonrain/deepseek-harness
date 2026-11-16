@@ -2,6 +2,7 @@
 import type { SubprocessHandle, SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { z } from 'zod'
 import { RocqProcessError, renderQueryResult, runQuery } from './process.ts'
+import type { RocqTrialResponse } from './protocol.ts'
 import type { RocqProcessSpec, RocqTrialQuery } from './process.ts'
 
 /** Resolved retention policy for read-only prefix processes. */
@@ -81,7 +82,7 @@ class Worker {
     return new Promise((resolve, reject) => { this.pending = { resolve, reject } })
   }
 
-  async exchange(query: RocqTrialQuery): Promise<string> {
+  async exchange(query: RocqTrialQuery, onTrial?: (response: RocqTrialResponse) => void): Promise<string> {
     try {
       const text = await this.ready
       const result = greeting.parse(JSON.parse(text))
@@ -106,7 +107,7 @@ class Worker {
     }
     this.reusable = result.result['cache'] !== 'bypass'
     return renderQueryResult(JSON.stringify(result.result), result.exitCode,
-      this.handle.collected.stderr?.readFrom(0).text ?? '', this.spec, query)
+      this.handle.collected.stderr?.readFrom(0).text ?? '', this.spec, query, onTrial)
   }
 
   stop(): Promise<void> {
@@ -154,10 +155,11 @@ export class RocqPrefixCache {
    * Try a candidate under one end-to-end deadline, rebuilding a stale prefix once before execution.
    * @param query - Canonical source position and candidate.
    * @param signal - Caller cancellation.
+   * @param onTrial - Receives validated candidate output, excluding stale-prefix and initialization failures.
    * @returns Bounded trial feedback.
    * @throws When cancelled, timed out, disposed or native execution fails.
    */
-  async run(query: RocqTrialQuery, signal: AbortSignal): Promise<string> {
+  async run(query: RocqTrialQuery, signal: AbortSignal, onTrial?: (response: RocqTrialResponse) => void): Promise<string> {
     const deadline = new AbortController()
     const timer = setTimeout(() => { deadline.abort(new RocqProcessError('TIMEOUT', `rocq_try exceeded ${this.spec.timeoutMs} ms; its prover processes were stopped.`)) }, this.spec.timeoutMs)
     const combined = AbortSignal.any([signal, this.lifetime, deadline.signal])
@@ -173,13 +175,13 @@ export class RocqPrefixCache {
           const existing = this.entries.get(key)
           if (existing) {
             if (!existing.available) { await this.evict(key, existing); continue }
-            if (existing.busy) return await runQuery(this.subprocess, this.spec, query, combined)
+            if (existing.busy) return await runQuery(this.subprocess, this.spec, query, combined, onTrial)
             worker = existing
             break
           }
           if (this.entries.size >= this.limits.maxEntries) {
             const idle = [...this.entries].find(([, entry]) => !entry.busy)
-            if (!idle) return await runQuery(this.subprocess, this.spec, query, combined)
+            if (!idle) return await runQuery(this.subprocess, this.spec, query, combined, onTrial)
             await this.evict(...idle)
             continue
           }
@@ -195,7 +197,7 @@ export class RocqPrefixCache {
         const cancel = (): void => { void this.evict(key, current) }
         combined.addEventListener('abort', cancel, { once: true })
         try {
-          const report = await worker.exchange(query)
+          const report = await worker.exchange(query, onTrial)
           combined.throwIfAborted()
           if (!worker.reusable) { await this.evict(key, worker); return report }
           worker.busy = false

@@ -11,6 +11,8 @@ English | [中文](guide.zh.md)
 
 `tool-rocq` enables prefix caching for `rocq_try` by default. An older native executable that only supports one-shot queries cannot serve cached trials. Source checkouts and custom overlays that configure `binary` must rebuild the native backend alongside the adapter.
 
+`rocq_try` defaults to a multi-goal overview and returns a retained `result` reference. Existing trial arguments remain valid; to read another view without re-execution, send `result` with selectors and omit `file`, `line`, `column` and `code`. References are temporary and agent-scoped.
+
 ## Migration
 
 1. Rebuild the native executable in the project's matching opam switch using the [native build instructions](../../../../packages/experimental/tool-rocq/native/ProofStateDiff/README.md#build), and rebuild DSH with `pnpm run build`.

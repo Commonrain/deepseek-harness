@@ -4,6 +4,7 @@ import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { RocqTrialResponse } from './protocol.ts'
 import { parseResponse, parseTrialResponse } from './protocol.ts'
 import { diagnosticText, renderResponse, renderTrial } from './render.ts'
 import type { RocqChanges, RocqTrialView } from './render.ts'
@@ -66,11 +67,13 @@ export class RocqProcessError extends HarnessError {
  * @param spec - Resolved command and bounds.
  * @param query - Validated file position, history mode, and optional candidate code.
  * @param signal - Caller and plugin lifetime cancellation.
+ * @param onTrial - Receives a validated trial after successful report validation; never called for prefix failures.
  * @returns Inspection or candidate feedback, including ordinary candidate rejection, for Native and PTC callers.
  * @throws On cancellation, timeout, invalid output, process failure, or a native query error.
  */
 export async function runQuery(
   subprocess: SubprocessRuntime, spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery, signal: AbortSignal,
+  onTrial?: (response: RocqTrialResponse) => void,
 ): Promise<string> {
   signal.throwIfAborted()
   const deadline = new AbortController()
@@ -101,7 +104,7 @@ export async function runQuery(
       const output = handle.collected.stdout?.readFrom(0)
       if (output === undefined) throw new RocqProcessError('PROCESS', 'The subprocess provider did not collect ProofStateDiff stdout.')
       if (output.lossy) throw new RocqProcessError('OUTPUT_LIMIT', `ProofStateDiff JSON exceeded ${spec.maxStdoutBytes} bytes. Increase maxStdoutBytes or inspect a shorter prefix.`)
-      return renderQueryResult(output.text, outcome.exitCode, handle.collected.stderr?.readFrom(0).text ?? '', spec, query)
+      return renderQueryResult(output.text, outcome.exitCode, handle.collected.stderr?.readFrom(0).text ?? '', spec, query, onTrial)
     } finally {
       handle.terminate()
       await handle.waitForExit()
@@ -119,11 +122,12 @@ export async function runQuery(
  * @param stderr - Bounded diagnostic tail.
  * @param spec - Resolved output limits.
  * @param query - File position, candidate and requested view.
+ * @param onTrial - Receives the validated trial before publication, excluding prefix failures.
  * @returns Compact proof feedback, including ordinary candidate rejection.
  * @throws On inconsistent output or a prefix/infrastructure failure.
  */
 export function renderQueryResult(text: string, exitCode: number | null, stderr: string,
-  spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery): string {
+  spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery, onTrial?: (response: RocqTrialResponse) => void): string {
   const trial = 'code' in query
   const view = trial ? query.view : { steps: null, goal: 1, hypotheses: null }
   let response: ReturnType<typeof parseResponse> | ReturnType<typeof parseTrialResponse>
@@ -146,5 +150,6 @@ export function renderQueryResult(text: string, exitCode: number | null, stderr:
     throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an inconsistent state history. Rebuild the native executable.', { cause: error })
   }
   if (response.status === 'error' && (!('operation' in response) || response.error.phase === 'prefix')) throw new RocqProcessError(response.error.code, report)
+  if ('operation' in response) onTrial?.(response)
   return report
 }

@@ -7,6 +7,9 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
+import { RocqResults } from './results.ts'
+import type { RocqTrialResponse } from './protocol.ts'
+import { renderTrial } from './render.ts'
 import { RocqPrefixCache } from './cache.ts'
 import { RocqProcessError, runQuery } from './process.ts'
 import type { RocqProcessSpec } from './process.ts'
@@ -52,6 +55,10 @@ export interface Config {
   cacheMaxEntries?: number
   /** Idle prefix lifetime (default 300000 ms). */
   cacheIdleMs?: number
+  /** Maximum retained trial snapshots across calling agents (default 4). */
+  resultMaxEntries?: number
+  /** Snapshot idle expiry, checked on access (default 300000 ms). */
+  resultIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }
@@ -62,6 +69,7 @@ export const Config: z<Config> = z.object({
   timeoutMs: z.number().default(60_000), graceMs: z.number().default(2_000), maxEvents: z.number().default(1_000_000),
   maxStdoutBytes: z.number().default(16_000_000), maxReportChars: z.number().default(4_000),
   cacheEnabled: z.boolean().default(true), cacheMaxEntries: z.number().default(2), cacheIdleMs: z.number().default(300_000),
+  resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
 })
 
@@ -94,13 +102,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (!resolved[field].trim()) throw new Error(`tool-rocq: ${field} must be nonempty`)
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
-  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries', 'cacheIdleMs'] as const) {
+  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries', 'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
   for (const field of ['timeoutMs', 'graceMs', 'cacheIdleMs'] as const) {
     if (resolved[field] > 2_147_483_647) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
   if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
+  const results = new RocqResults(resolved.resultMaxEntries, resolved.resultIdleMs)
   const lifetime = new AbortController()
   const active = new Set<Promise<string>>()
   let cache: RocqPrefixCache | undefined
@@ -109,6 +118,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   })
   ctx.effect(() => async () => {
     lifetime.abort(new RocqProcessError('DISPOSED', 'rocq_inspect plugin was unloaded.'))
+    results.clear()
     // Calls report their own failures; unload waits until all process cleanup has settled.
     const [cleanup] = await Promise.allSettled([cache?.dispose(), ...active])
     if (cleanup.status === 'rejected') throw cleanup.reason
@@ -143,7 +153,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
       if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new Error(`${tool} source is not a regular file: ${request.file}`)
       const canonical = { ...request, file: ctx.fs.processPath(target) }
-      return cache && 'code' in canonical ? cache.run(canonical, signal) : runQuery(ctx.subprocess, spec, canonical, signal)
+      let response: RocqTrialResponse | undefined
+      const capture = (value: RocqTrialResponse): void => { response = value }
+      const report = cache && 'code' in canonical ? await cache.run(canonical, signal, capture)
+        : await runQuery(ctx.subprocess, spec, canonical, signal, capture)
+      signal.throwIfAborted()
+      if (!('code' in canonical) || response === undefined) return report
+      const result = results.retain(exec.agent, response)
+      return renderTrial(response, canonical.view, resolved.maxReportChars, { result, read: false })
     })()
     active.add(pending)
     try {
@@ -170,36 +187,55 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns a bounded final proof environment with local hypotheses, goal counts, errors and elapsed time. Omit steps by default. For debugging, select an inclusive candidate-sentence interval with steps={start:2,end:3}; Proof/Qed and bullets count as sentences. Trace queries omit the final environment to avoid repetition; the complete candidate still executes. All reports have the same output limit. Use goal to select another remaining goal and hypotheses={start:1,end:8} to page its context. Repeating a query re-executes the candidate. Incomplete proofs are allowed. Unchanged prefixes may be cached; each candidate runs in an isolated disposable prover. Candidate Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
+    description: 'Try Coq/Rocq code before the statement at file/line/column, or append at EOF. The selected statement and suffix are excluded; the real prefix preserves imports, scopes and hypotheses. Supply file, line, column and code for a new trial. Default feedback gives a bounded multi-goal overview with shared context once, diagnostics and elapsed time. Returns a result reference: to read other views, supply only result and selectors, without file/line/column/code; this never re-executes the candidate. Frozen results identify their source version and may differ from current source; references expire or are evicted. Select goals={start,end} for an inclusive goal interval, goal=N for one goal, or goal=N with hypotheses={start,end} to page its numbered context without repeating its conclusion. Use steps={start,end} for candidate-sentence changes (including Proof/Qed and bullets), separately from goal/context selectors. All reports share one output limit. Incomplete proofs and ordinary rejected candidates return the last valid state. Unchanged prefixes may be cached, but every new trial executes its complete candidate in an isolated prover. Source is not edited; prover state is discarded. External I/O by tactics/plugins is not rolled back. Apply chosen edits separately and compile. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas; reconsider a route that creates unnecessary obligations.',
     parameters: {
-      file: { type: 'string', required: true, description: 'Coq/Rocq .v source file, absolute or session-relative.' },
-      line: { type: 'integer', required: true, description: 'One-based line inside the statement to replace, or EOF.' },
-      column: { type: 'integer', required: true, description: 'One-based Unicode scalar column inside that statement, or EOF.' },
-      code: { type: 'string', required: true, description: 'One or more complete Coq sentences to try. May leave goals open.' },
+      result: { type: 'string', description: 'Read a retained trial without execution. Supply selectors only; omit file, line, column and code.' },
+      goals: { type: 'object', additionalProperties: false, description: 'Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.',
+        properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
+      file: { type: 'string', description: 'Coq/Rocq .v source file, absolute or session-relative.' },
+      line: { type: 'integer', description: 'One-based line inside the statement to replace, or EOF.' },
+      column: { type: 'integer', description: 'One-based Unicode scalar column inside that statement, or EOF.' },
+      code: { type: 'string', description: 'One or more complete Coq sentences to try. May leave goals open.' },
       steps: { type: 'object', additionalProperties: false, description: `Optional inclusive candidate-sentence interval to trace, at most ${resolved.maxTraceSteps} sentences; omit for final state only.`,
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
-      goal: { type: 'integer', description: 'One-based remaining goal to display without steps; default 1. Goals are deduplicated across focus groups.' },
+      goal: { type: 'integer', description: 'One-based remaining goal to display without steps; omit for all goals. Goals are deduplicated across focus groups.' },
       hypotheses: { type: 'object', additionalProperties: false, description: 'Optional inclusive hypothesis interval for the selected final goal; omits the conclusion while paging context. Use without steps.',
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
     },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     timeoutMs: resolved.timeoutMs,
     async execute(args, exec) {
-      if (!args.code.trim()) throw new Error('rocq_try requires a nonempty candidate.')
+      if (args.result !== undefined && [args.file, args.line, args.column, args.code].some(value => value !== undefined)) {
+        throw new Error('rocq_try result reads accept selectors only; omit file, line, column and code.')
+      }
+      if (args.code !== undefined && !args.code.trim()) throw new Error('rocq_try requires a nonempty candidate.')
       const steps = resolveRange(args.steps, 'steps')
+      const goals = resolveRange(args.goals, 'goals')
       const hypotheses = resolveRange(args.hypotheses, 'hypotheses')
       if (steps && steps.end - steps.start + 1 > resolved.maxTraceSteps) {
         throw new Error(`rocq_try steps must select at most ${resolved.maxTraceSteps} sentences; narrow the interval.`)
       }
-      if (steps && (args.goal !== undefined || hypotheses)) {
-        throw new Error('rocq_try steps cannot be combined with goal or hypotheses; omit steps to inspect the final environment.')
+      if (steps && (args.goal !== undefined || goals || hypotheses)) {
+        throw new Error('rocq_try steps cannot be combined with goals, goal or hypotheses; omit steps to inspect the final environment.')
       }
-      const goal = args.goal ?? 1
-      if (!Number.isSafeInteger(goal) || goal < 1) throw new Error('rocq_try goal must be a positive safe integer.')
-      return execute({ ...resolveRequest(args), code: args.code, view: { steps, goal, hypotheses } }, exec)
+      if (goals && (args.goal !== undefined || hypotheses)) throw new Error('rocq_try goals cannot be combined with goal or hypotheses.')
+      const goal = args.goal ?? (hypotheses ? 1 : null)
+      if (goal !== null && (!Number.isSafeInteger(goal) || goal < 1)) throw new Error('rocq_try goal must be a positive safe integer.')
+      const view = { steps, goal, goals, hypotheses }
+      if (args.result !== undefined) {
+        AbortSignal.any([exec.signal, lifetime.signal]).throwIfAborted()
+        if (exec.agent === undefined) throw new Error('rocq_try requires a calling agent with a working directory.')
+        const retained = results.read(exec.agent, args.result)
+        return renderTrial(retained.response, view, resolved.maxReportChars, { result: retained.id, read: true })
+      }
+      if (args.file === undefined || args.line === undefined || args.column === undefined || args.code === undefined) {
+        throw new Error('rocq_try requires file, line, column and code for a new trial, or result for a read-only view.')
+      }
+      return execute({ ...resolveRequest({ file: args.file, line: args.line, column: args.column }), code: args.code, view }, exec)
     },
-    presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: 'execute',
-      rawInput: args.code, locations: [{ path: args.file, line: args.line }] }),
+    presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: args.result === undefined ? 'execute' : 'read',
+      rawInput: args.code ?? args.result,
+      locations: args.file === undefined ? [] : [{ path: args.file, ...args.line === undefined ? {} : { line: args.line } }] }),
   }))
 
 }

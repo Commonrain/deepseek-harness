@@ -4367,7 +4367,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-rocq`
 
 - `inject`: `tools` · `subprocess` · `fs` · `workingDirectory`
-- `source`: [`packages/experimental/tool-rocq/src/index.ts:22`](../packages/experimental/tool-rocq/src/index.ts)
+- `source`: [`packages/experimental/tool-rocq/src/index.ts:25`](../packages/experimental/tool-rocq/src/index.ts)
 
 ```ts config-catalog
 /** Native toolchain selection and explicit acquisition/execution budgets. */
@@ -4404,6 +4404,10 @@ export interface Config {
   cacheMaxEntries?: number
   /** Idle prefix lifetime (default 300000 ms). */
   cacheIdleMs?: number
+  /** Maximum retained trial snapshots across calling agents (default 4). */
+  resultMaxEntries?: number
+  /** Snapshot idle expiry, checked on access (default 300000 ms). */
+  resultIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }
