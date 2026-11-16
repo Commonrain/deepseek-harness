@@ -74,3 +74,35 @@ export function parseResponse(text: string): RocqBackendResponse {
   const value: unknown = JSON.parse(text)
   return response.parse(value)
 }
+
+const trialCommon = z.object({ schemaVersion: z.literal(1), operation: z.literal('try'), sourceVersion: z.string(),
+  anchor: z.object({ start: position, end: position }).nullable(), candidateStart: position,
+  initialState: state, lastSuccessfulState: state, changes: z.array(record),
+  timing: z.object({ prefixSeconds: z.number().nonnegative(), candidateSeconds: z.number().nonnegative(),
+    totalSeconds: z.number().nonnegative() }),
+})
+const trial = z.discriminatedUnion('status', [
+  trialCommon.extend({ status: z.literal('ok'), state }),
+  trialCommon.extend({ status: z.literal('error'), state: z.null(), error: z.object({
+    code: z.string(), phase: z.enum(['prefix', 'candidate']), message: z.string(),
+    details: z.object({ sentence: sentence.optional(), diagnostics: z.array(diagnostic).optional(),
+      range: z.object({ start: position, end: position }).optional() }),
+  }) }),
+])
+
+/** Validated disposable candidate execution and its last trusted state. */
+export type RocqTrialResponse = z.infer<typeof trial>
+
+/**
+ * Validate a native trial, or an initialization failure emitted before a trial starts.
+ * @param text - Complete native stdout.
+ * @returns A trial response or a generic native error.
+ * @throws If the JSON or consumed response fields are invalid.
+ */
+export function parseTrialResponse(text: string): RocqTrialResponse | Extract<RocqBackendResponse, { status: 'error' }> {
+  const value: unknown = JSON.parse(text)
+  if (typeof value === 'object' && value !== null && 'operation' in value) return trial.parse(value)
+  const failure = response.parse(value)
+  if (failure.status !== 'error') throw new Error('Native executable does not support rocq_try; rebuild it.')
+  return failure
+}

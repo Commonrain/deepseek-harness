@@ -47,7 +47,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
-| `@deepseek-ai/dsh-tool-rocq` | `rocq_inspect` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
+| `@deepseek-ai/dsh-tool-rocq` | `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2574,6 +2574,42 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     "file",
     "line",
     "column"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+
+### `rocq_try`
+
+Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns each successful step’s state changes, remaining goals, candidate-local error location and elapsed time. Incomplete proofs are allowed. Each call uses a disposable prover; Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "Coq/Rocq .v source file, absolute or session-relative."
+    },
+    "line": {
+      "type": "integer",
+      "description": "One-based line inside the statement to replace, or EOF."
+    },
+    "column": {
+      "type": "integer",
+      "description": "One-based Unicode scalar column inside that statement, or EOF."
+    },
+    "code": {
+      "type": "string",
+      "description": "One or more complete Coq sentences to try. May leave goals open."
+    }
+  },
+  "required": [
+    "file",
+    "line",
+    "column",
+    "code"
   ]
 }
 ```

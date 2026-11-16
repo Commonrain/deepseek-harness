@@ -36,7 +36,7 @@ afterEach(async () => {
   }
 })
 
-async function mount(overrides: Partial<ToolRocq.Config> = {}) {
+async function mount(overrides: Partial<ToolRocq.Config> = {}, fixture = response) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'dsh-rocq-')))
   const ctx = new Context()
   owned.push({ ctx, directory })
@@ -44,7 +44,7 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}) {
   const argsFile = join(directory, 'argv.json')
   const readyFile = join(directory, 'ready')
   const config: ToolRocq.Config = { binary: process.execPath, cwd: directory,
-    binaryArgs: [script, '--fixture-response', response, '--record-args', argsFile, '--fixture-ready', readyFile], ...overrides }
+    binaryArgs: [script, '--fixture-response', fixture, '--record-args', argsFile, '--fixture-ready', readyFile], ...overrides }
   const modules = new Map<string, unknown>([
     ['sessions', SessionStore], ['session-projections', SessionProjectionRegistry], ['system-prompt', SystemPrompt],
     ['llm', LlmRuntime], ['tools', ToolRuntime], ['native-executor', NativeToolExecutor], ['fs', LocalFileSystem], ['subprocess', LocalSubprocess],
@@ -62,7 +62,9 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}) {
   const agent = await ctx.agentLoop.create(SessionId('rocq-loader'), {}, { cwd: directory })
   const call = (args: unknown = { file: 'Subject.v', line: 3, column: 5 }, signal = new AbortController().signal) =>
     executeToolFixture(ctx, { name: 'rocq_inspect', callId: ToolCallId('rocq-call'), arguments: args, signal, agent })
-  return { ctx, directory, argsFile, readyFile, call }
+  const trial = (args: unknown = { file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact HP.' },
+    signal = new AbortController().signal) => executeToolFixture(ctx, { name: 'rocq_try', callId: ToolCallId('trial-call'), arguments: args, signal, agent })
+  return { ctx, directory, argsFile, readyFile, call, trial }
 }
 
 describe('rocq_inspect through real Loader composition', () => {
@@ -80,6 +82,18 @@ describe('rocq_inspect through real Loader composition', () => {
     const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
     expect(argv).toEqual(expect.arrayContaining(['--file', join(directory, 'Subject.v'), '--line', '3', '--column', '5', '--changes', 'sentence']))
     expect(ctx.tools.get('rocq_inspect')?.presentCall?.({ file: 'Subject.v', line: 3, column: 5 })).toMatchObject({ card: 'generic', kind: 'read', locations: [{ path: 'Subject.v', line: 3 }] })
+  })
+
+  it('does not route inspection through a denied trial using extra arguments', async () => {
+    const { ctx, call, trial, argsFile } = await mount()
+    ctx.tools.guard(exec => exec.name === 'rocq_try' ? 'Trials are disabled' : undefined)
+    expect((await trial()).isError).toBe(true)
+    const result = await call({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact HP.' })
+    expect(result.isError).toBe(false)
+    expect(result.value).toContain('Current state:')
+    expect(result.value).not.toContain('Candidate trial')
+    const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
+    expect(argv).not.toContain('--try-stdin')
   })
 
   it('rejects invalid positions and absent source files before starting the native process', async () => {
@@ -138,6 +152,7 @@ describe('rocq_inspect through real Loader composition', () => {
       await entry.fiber.dispose()
       expect((await pending).isError).toBe(true)
       expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_inspect')).toBe(false)
+      expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_try')).toBe(false)
       expect(() => process.kill(pid, 0)).toThrow()
     } finally {
       await rm(directory, { recursive: true, force: true })
@@ -229,4 +244,68 @@ describe('rocq_inspect through real Loader composition', () => {
     }
   })
 
+})
+
+
+describe('rocq_try through real Loader composition', () => {
+  it('sends a candidate through stdin and shows state changes without source edits', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/trial-success.json', import.meta.url))
+    const { ctx, trial, directory, argsFile } = await mount({}, fixture)
+    const before = await readFile(join(directory, 'Subject.v'), 'utf8')
+    expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_try')).toBe(true)
+    const result = await trial()
+    expect(result.isError).toBe(false)
+    expect(result.value).toContain('Initial state:')
+    expect(result.value).toContain('Executed: intros P HP.')
+    expect(result.value).toContain('0.030 s')
+    expect(result.value).toContain('Final compilation is still required.')
+    expect(await readFile(join(directory, 'Subject.v'), 'utf8')).toBe(before)
+    const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
+    expect(argv).toContain('--try-stdin')
+    expect(argv).not.toContain('intros P HP. exact HP.')
+    expect(await readFile(argsFile + '.stdin', 'utf8')).toBe('intros P HP. exact HP.')
+    expect(ctx.tools.get('rocq_try')?.presentCall?.({ file: 'Subject.v', line: 3, column: 5, code: 'idtac.' }))
+      .toMatchObject({ card: 'generic', kind: 'execute', rawInput: 'idtac.' })
+  })
+
+  it('returns rejected candidates as useful feedback rather than infrastructure failures', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
+    const { trial } = await mount({ binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
+    const result = await trial()
+    expect(result.isError).toBe(false)
+    expect(result.value).toContain('Candidate failed at line 1, column 14.')
+    expect(result.value).toContain('Last valid state before error:')
+    expect(result.value).toContain('HP : P')
+  })
+
+  it('reports prefix errors, invalid code and unsupported backends as failures', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/trial-prefix-failure.json', import.meta.url))
+    const { trial } = await mount({ binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
+    const prefix = await trial()
+    expect(prefix.isError).toBe(true)
+    expect(prefix.content[0]?.type === 'text' ? prefix.content[0].text : undefined).toContain('candidate was not executed')
+    expect((await trial({ file: 'Subject.v', line: 3, column: 5, code: ' ' })).isError).toBe(true)
+    const old = await mount()
+    expect((await old.trial()).error?.info).toMatchObject({ code: 'ROCQ_PROTOCOL' })
+  })
+
+  it('bounds candidate execution with its own deadline', async () => {
+    const { trial } = await mount({ timeoutMs: 150, graceMs: 50, binaryArgs: [script, '--fixture-hang'] })
+    const result = await trial()
+    expect(result.isError).toBe(true)
+    expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('rocq_try exceeded 150 ms')
+  })
+
+  it.runIf(process.env.ROCQ_NATIVE_BINARY)('uses the real prover for independent successful and rejected candidates', async () => {
+    const { trial, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
+      ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+    const before = await readFile(join(directory, 'Subject.v'), 'utf8')
+    const failed = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP.\nexact 0.' })
+    expect(failed.isError).toBe(false)
+    expect(failed.value).toContain('Candidate failed at line 2, column 1.')
+    const success = await trial()
+    expect(success.isError).toBe(false)
+    expect(success.value).toContain('no remaining goals')
+    expect(await readFile(join(directory, 'Subject.v'), 'utf8')).toBe(before)
+  })
 })

@@ -1,6 +1,6 @@
 /** Compact model reports from validated native proof snapshots and deltas. */
 
-import type { RocqBackendResponse, RocqDelta, RocqGoal, RocqGoalId, RocqProofState } from './protocol.ts'
+import type { RocqBackendResponse, RocqDelta, RocqGoal, RocqGoalId, RocqProofState, RocqTrialResponse } from './protocol.ts'
 
 type Group = keyof NonNullable<RocqProofState['proof']>
 type Entry = { goal: RocqGoal; locations: Group[] }
@@ -213,5 +213,43 @@ export function renderResponse(response: RocqBackendResponse, mode: RocqChanges)
     }
     lines.push(...diagnostics(response.diagnostics ?? []), 'Current state:', ...stateLines(response.state))
   }
+  return lines.join('\n').trim()
+}
+
+/**
+ * Render candidate-local diagnostics, deltas, remaining goals, and execution time.
+ * @param response - Validated trial response.
+ * @returns A report that distinguishes prefix failures from rejected candidates.
+ * @throws If the candidate deltas disagree with the last trusted state.
+ */
+export function renderTrial(response: RocqTrialResponse): string {
+  const prefixFailed = response.status === 'error' && response.error.phase === 'prefix'
+  const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : 'Candidate trial; source edits were not applied.', '',
+    prefixFailed ? 'Last valid prefix state:' : 'Initial state:', ...stateLines(response.initialState), '']
+  let previous = response.initialState
+  for (const record of response.changes) {
+    if (record.status === 'error') break
+    const after = applyDelta(previous, record.delta)
+    lines.push(`Executed: ${record.sentence.text}`, ...changesLines(previous, after, record.delta),
+      ...record.diagnostics.map(item => `${item.severity}: ${diagnosticText(item.message)}`), '')
+    previous = after
+  }
+  const current = response.status === 'ok' ? response.state : response.lastSuccessfulState
+  if (observable(previous) !== observable(current)) throw new Error('Trial deltas do not reconstruct the last valid state.')
+  if (response.status === 'error') {
+    const failure = response.error
+    const location = failure.details.sentence?.range.start ?? failure.details.range?.start
+    if (location) {
+      const line = prefixFailed ? location.line : location.line - response.candidateStart.line + 1
+      const column = !prefixFailed && line === 1 ? location.column - response.candidateStart.column + 1 : location.column
+      lines.push(`${prefixFailed ? 'Prefix' : 'Candidate'} failed at line ${line}, column ${column}.`)
+    }
+    if (failure.details.sentence) lines.push(`Execution failed: ${failure.details.sentence.text}`)
+    lines.push(`Error: ${diagnosticText(failure.message)}`,
+      ...(failure.details.diagnostics ?? []).map(item => `${item.severity}: ${diagnosticText(item.message)}`), '')
+  }
+  lines.push(response.status === 'ok' ? 'State after candidate:' : 'Last valid state before error:', ...stateLines(current), '',
+    `Elapsed: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
+    'Prover state discarded. Source is unchanged; apply chosen edits separately. Final compilation is still required.')
   return lines.join('\n').trim()
 }

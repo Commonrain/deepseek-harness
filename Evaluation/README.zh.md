@@ -4,7 +4,7 @@
 
 ## 概述
 
-比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。适配器支持 CoqStoq 和 PV-bench T3/Rocq，共用隔离、计时、日志和 API 统计。
+比较固定 npm 版本的 DSH（`native`）和启用 `rocq_inspect`、`rocq_try`、`proof_search` 的当前源码构建（`tools`）。每次尝试使用全新的最小工程副本和 DSH 主目录。结果保留证明检查、agent 耗时、API 用量、思考、工具调用及完整会话文件。适配器支持 CoqStoq 和 PV-bench T3/Rocq，共用隔离、计时、日志和 API 统计。
 
 ## 目录
 
@@ -81,7 +81,7 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 本地默认配置与 [Strata 示例](../apps/cli/config/examples/proof-search-strata.patch.yml) 一致：`http://127.0.0.1:8080/v1` 和 `qwen3.8-flash-next-iq3_s`。受限的转发容器使用宿主网络访问只监听宿主回环地址的服务。agent 不使用宿主网络。非回环的本地模型地址由固定上游转发服务直接访问。
 
-使用 `--variants native` 或 `--variants tools` 单独运行一组。两组共用对应数据集适配器中的主要任务提示；只有 `tools` 追加两个工具的说明，并要求首次 Coq 编译错误后、再次编辑或编译前调用 `rocq_inspect`。提示包含按位置调用的示例；若检查本身失败，允许退回编译器反馈。搜索 preset 使用工具自带的只读 guard，仅允许 `read`、`grep`、`glob` 和结构化报告。每次检索仅接收自包含的任务，不复制主代理历史。DSH 默认自动压缩会通过子代理使用的模型汇总其逐渐增长的历史。未显式限制搜索输出时，转发服务会从本地请求中省略 SDK 估算的 `max_tokens`/`max_completion_tokens`，让 Strata 根据精确分词后的输入分配输出空间。DeepSeek API 请求保留原始预算。当前本地服务报告 131072 token 窗口；`local_context_window` 应与实际服务容量一致。两组都禁用通用委派工具和 Web 工具。比较也包含发布版本与当前 checkout 的其他差异，无法单独确定两个工具的因果影响。
+使用 `--variants native` 或 `--variants tools` 单独运行一组。两组共用对应数据集适配器中的主要任务提示；只有 `tools` 追加额外工具的说明，并要求首次 Coq 编译错误后、再次编辑或编译前调用 `rocq_inspect`。提示包含按位置调用的示例；若检查本身失败，允许退回编译器反馈。搜索 preset 使用工具自带的只读 guard，仅允许 `read`、`grep`、`glob` 和结构化报告。每次检索仅接收自包含的任务，不复制主代理历史。DSH 默认自动压缩会通过子代理使用的模型汇总其逐渐增长的历史。未显式限制搜索输出时，转发服务会从本地请求中省略 SDK 估算的 `max_tokens`/`max_completion_tokens`，让 Strata 根据精确分词后的输入分配输出空间。DeepSeek API 请求保留原始预算。当前本地服务报告 131072 token 窗口；`local_context_window` 应与实际服务容量一致。两组都禁用通用委派工具和 Web 工具。比较也包含发布版本与当前 checkout 的其他差异，无法单独确定新增工具的因果影响。
 
 <a id="results-and-logs"></a>
 ## 结果与日志
@@ -138,3 +138,5 @@ python3 Evaluation/tests/smoke_tools.py --id 1 --max-seconds 240
 无密钥测试覆盖证明限制、固定上游路由、完整思考/工具日志保留、累计用量、缺失用量处理、本地 token 排除、重复统计及提示一致性。离线 `smoke_recovery.py` 让两个已安装 CLI 连接故意截断响应的模拟上游，检查重试成功且失败步骤的工具未执行；它不调用外部模型。离线 `smoke_search_context.py` 使用仅限测试的小压力阈值强制触发子代理压缩，并验证独立上下文、只读工具和由服务器分配本地输出预算。Docker `probe` 单独验证操作系统隔离。构建日志保留在 `Evaluation/build/`，生成的暂存文件位于 `Evaluation/.cache/`，镜像构建日志位于 `/opt/evaluation/build-logs/`。
 
 `smoke_tools.py` 会调用真实 API 和本地模型。其独立诊断提示要求两个工具均调用成功且证明通过；结果位于 `runs/tools-smoke/`。正式比较评测不使用此诊断提示。
+
+`python3 Evaluation/tests/smoke_try.py` 在同样的 Docker 隔离中调用真实 DeepSeek API。它检查失败和成功候选调用、源码不变，以及独立评分的最终证明。它使用合成任务，不影响正式 benchmark 成绩。日志位于 `Evaluation/runs/rocq-try-smoke/`。

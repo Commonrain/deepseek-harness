@@ -10,6 +10,11 @@ const argsFile = flag('--record-args')
 if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)), { flag: 'wx', mode: 0o600 })
 if (process.argv.includes('--fixture-hang')) {
   setInterval(() => {}, 60_000)
+} else if (process.argv.includes('--try-stdin')) {
+  const code = readFileSync(0, 'utf8')
+  const failed = code.includes('exact 0.')
+  process.stdout.write(readFileSync(failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
+  if (failed) process.exitCode = 3
 } else if (process.argv.includes('--fixture-garbage')) {
   process.stderr.write('Native fixture failed.\n')
   process.stdout.write('not JSON\n')

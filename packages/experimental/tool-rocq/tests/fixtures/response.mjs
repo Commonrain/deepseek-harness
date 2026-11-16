@@ -8,6 +8,10 @@ const ready = flag('--fixture-ready')
 if (ready !== undefined) writeFileSync(ready, String(process.pid), { flag: 'wx', mode: 0o600 })
 const argsFile = flag('--record-args')
 if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)), { flag: 'wx', mode: 0o600 })
+if (process.argv.includes('--try-stdin')) {
+  const code = readFileSync(0, 'utf8')
+  if (argsFile !== undefined) writeFileSync(argsFile + '.stdin', code, { flag: 'wx', mode: 0o600 })
+}
 if (process.argv.includes('--fixture-hang')) {
   setInterval(() => {}, 60_000)
 } else if (process.argv.includes('--fixture-garbage')) {

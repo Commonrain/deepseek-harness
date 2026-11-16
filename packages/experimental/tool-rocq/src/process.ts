@@ -2,8 +2,10 @@
 
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import { parseResponse } from './protocol.ts'
-import { diagnosticText, renderResponse } from './render.ts'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { parseResponse, parseTrialResponse } from './protocol.ts'
+import { diagnosticText, renderResponse, renderTrial } from './render.ts'
 import type { RocqChanges } from './render.ts'
 
 /** Fully resolved native invocation and resource budgets. */
@@ -36,6 +38,12 @@ export interface RocqQuery {
   readonly changes: RocqChanges
 }
 
+/** One multi-sentence candidate executed before the selected source sentence. */
+export interface RocqTrialQuery extends RocqQuery {
+  /** Candidate sentences sent as UTF-8 stdin, without shell expansion. */
+  readonly code: string
+}
+
 /** Structured identity for native query and infrastructure failures. */
 export class RocqProcessError extends HarnessError {
   /**
@@ -52,37 +60,46 @@ export class RocqProcessError extends HarnessError {
  * Execute one native query and return only its compact proof report.
  * @param subprocess - Provider sharing the filesystem's execution world.
  * @param spec - Resolved command and bounds.
- * @param query - Validated file position and history mode.
+ * @param query - Validated file position, history mode, and optional candidate code.
  * @param signal - Caller and plugin lifetime cancellation.
- * @returns The successful compact report consumed by Native and PTC callers.
+ * @returns Inspection or candidate feedback, including ordinary candidate rejection, for Native and PTC callers.
  * @throws On cancellation, timeout, invalid output, process failure, or a native query error.
  */
 export async function runQuery(
-  subprocess: SubprocessRuntime, spec: RocqProcessSpec, query: RocqQuery, signal: AbortSignal,
+  subprocess: SubprocessRuntime, spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery, signal: AbortSignal,
 ): Promise<string> {
   signal.throwIfAborted()
   const deadline = new AbortController()
   const timeout = setTimeout(() => {
-    deadline.abort(new RocqProcessError('TIMEOUT', `rocq_inspect exceeded ${spec.timeoutMs} ms; its native process was stopped.`))
+    deadline.abort(new RocqProcessError('TIMEOUT', `${'code' in query ? 'rocq_try' : 'rocq_inspect'} exceeded ${spec.timeoutMs} ms; its native process was stopped.`))
   }, spec.timeoutMs)
   const combined = AbortSignal.any([signal, deadline.signal])
+  const trial = 'code' in query
+  const tool = trial ? 'rocq_try' : 'rocq_inspect'
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
-    '--changes', query.changes, '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
+    '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
     ...spec.projectRoot === undefined ? [] : ['--project-root', spec.projectRoot],
     ...spec.coqArgs.length === 0 ? [] : ['--', ...spec.coqArgs]]
   try {
     const handle = subprocess.spawn({ argv, cwd: spec.cwd, graceMs: spec.graceMs, signal: combined,
-      stdio: { stdin: 'ignore', stdout: { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
+      stdio: { stdin: trial ? 'pipe' : 'ignore', stdout: { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
+    let input: Promise<unknown> = Promise.resolve(undefined)
     try {
+      if (trial && handle.stdin === undefined) throw new RocqProcessError('PROCESS', `${tool} requires a subprocess stdin pipe.`)
+      input = trial && handle.stdin
+        ? pipeline(Readable.from([query.code]), handle.stdin, { signal: combined }).then(() => undefined, (error: unknown) => error)
+        : Promise.resolve(undefined)
       const outcome = await handle.done
+      const inputError = await input
       combined.throwIfAborted()
+      if (inputError !== undefined) throw new RocqProcessError('PROCESS', `${tool} could not send the complete candidate.`, { cause: inputError })
       if (outcome.signal !== null) throw new RocqProcessError('PROCESS', `ProofStateDiff terminated with ${outcome.signal}; no proof state is trusted.`)
       const output = handle.collected.stdout?.readFrom(0)
       if (output === undefined) throw new RocqProcessError('PROCESS', 'The subprocess provider did not collect ProofStateDiff stdout.')
       if (output.lossy) throw new RocqProcessError('OUTPUT_LIMIT', `ProofStateDiff JSON exceeded ${spec.maxStdoutBytes} bytes. Increase maxStdoutBytes or inspect a shorter prefix.`)
-      let response: ReturnType<typeof parseResponse>
+      let response: ReturnType<typeof parseResponse> | ReturnType<typeof parseTrialResponse>
       try {
-        response = parseResponse(output.text)
+        response = trial ? parseTrialResponse(output.text) : parseResponse(output.text)
       } catch (error: unknown) {
         const stderr = handle.collected.stderr?.readFrom(0)
         const detail = stderr?.text.trim() ? ` ${diagnosticText(stderr.text)}` : ''
@@ -91,17 +108,21 @@ export async function runQuery(
       if (response.status === 'ok' && outcome.exitCode !== 0) {
         throw new RocqProcessError('PROCESS', `ProofStateDiff reported success but exited ${outcome.exitCode}; no proof state is trusted.`)
       }
+      if ('operation' in response && response.status === 'error' && outcome.exitCode !== 3) {
+        throw new RocqProcessError('PROCESS', `ProofStateDiff reported candidate rejection but exited ${outcome.exitCode}; its result is untrusted.`)
+      }
       let report: string
       try {
-        report = renderResponse(response, query.changes)
+        report = 'operation' in response ? renderTrial(response) : renderResponse(response, query.changes)
       } catch (error: unknown) {
         throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an inconsistent state history. Rebuild the native executable.', { cause: error })
       }
-      if (response.status === 'error') throw new RocqProcessError(response.error.code, report)
+      if (response.status === 'error' && (!('operation' in response) || response.error.phase === 'prefix')) throw new RocqProcessError(response.error.code, report)
       return report
     } finally {
       handle.terminate()
       await handle.waitForExit()
+      await input
     }
   } finally {
     clearTimeout(timeout)

@@ -1,8 +1,8 @@
-# Inspect Coq/Rocq proofs from DSH
+# Inspect and try Coq/Rocq proofs from DSH
 
 English | [中文](rocq.zh.md)
 
-This guide enables the experimental `rocq_inspect` model tool in a source checkout. You need the target project's Coq/Rocq environment and precompiled libraries. The native backend is separate from the DSH build.
+This guide enables the experimental `rocq_inspect` and `rocq_try` model tools in a source checkout. You need the target project's Coq/Rocq environment and precompiled libraries. The native backend is separate from the DSH build.
 
 ## Build
 
@@ -43,3 +43,13 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 The model passes file, line, and column; lines and Unicode-scalar columns start at one. `changes` defaults to `sentence`, which includes the state before that sentence, its changes, and the current state. `prefix` includes changes from the beginning of the file through that sentence. On success, `none` reports only the selected sentence and current state. On execution failure, all modes include the last valid state before the error when available; the requested after-state remains unavailable. In `prefix` mode, unchanged proof-state steps are folded with a count; single-sentence mode always displays the selected sentence. Warnings and errors remain visible.
 
 Each query uses the configured environment and reads the file currently on disk. `_RocqProject`/`_CoqProject` discovery and installed dependencies are handled by the native backend. Adjust `binary`, `opamSwitch`, and any `projectRoot`/`coqArgs` configuration together when selecting another environment. See the [adapter reference](../../../packages/experimental/tool-rocq/README.md) for bounds, cancellation, failures, and limitations.
+
+## Try candidate proof code
+
+The same overlay registers `rocq_try`; rebuild its native executable as well as DSH. Pass `file`, one-based `line`/Unicode-scalar `column` inside the statement to replace, and `code` containing one or more complete sentences. The trial runs before that statement and ignores the original remainder; EOF appends. For example:
+
+```json
+{"file":"packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v","line":3,"column":5,"code":"intros P HP. exact HP."}
+```
+
+The initial goal is `forall P : Prop, P -> P`; the trial introduces `P` and `HP`, then leaves an open proof without remaining goals. It does not run the original `exact HP.` or `Qed.`. Candidate errors return the failed sentence, candidate-local coordinates, and the last valid state; failures earlier in the prefix stop the trial. Successive calls start independently, inherit the real prefix environment, and never apply candidate source edits. A trial is not a final proof check: apply the selected code separately and compile the complete theorem. Prover state is discarded; external I/O by tactics/plugins is not rolled back. Shared configuration controls cancellation, process/output limits, and the complete call deadline. There is no prefix cache.

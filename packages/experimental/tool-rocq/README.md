@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Ask the model to inspect a Coq/Rocq sentence by file, line, and column. Read its enclosing proposition, initial state, sentence changes, and current state as compact text. Queries run an independently built ProofStateDiff executable in the configured environment and can include the complete file prefix; dependencies must already be compiled for that environment.
+Inspect Coq/Rocq proof states with `rocq_inspect` and test candidate code with `rocq_try`. Both return compact states, changes, and diagnostics from an independently built prover in the configured environment. Trials inherit the real source prefix, accept multi-sentence incomplete proofs, and discard their prover state without applying source edits. Dependencies must already be compiled.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Ask the model to inspect a Coq/Rocq sentence by file, line, and column. Read its
 <a id="use-this-package"></a>
 ## Use this package
 
-Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the native backend and DSH, then load the example overlay. This plugin is opt-in and contributes `rocq_inspect`; it does not install or compile Coq dependencies.
+Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the native backend and DSH, then load the example overlay. This plugin is opt-in and contributes `rocq_inspect` and `rocq_try`; it does not install or compile Coq dependencies.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -37,6 +37,10 @@ Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the nati
 
 The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-rocq) owns every accepted field and acquisition/timeout budget. `binaryArgs` normally stays empty; `opamCommand` defaults to `opam`.
 
+`rocq_try({file, line, column, code})` executes one multi-sentence candidate before the selected statement; EOF appends. The original selected statement and later source are excluded. A failed earlier prefix prevents the candidate from running. Candidate failures are normal reports with candidate-local error coordinates and the last valid hypotheses/goals; prefix, timeout, cancellation, protocol, and process failures remain tool errors. Reports include every successful candidate step, all goal groups, and prefix/candidate/total wall time. An open proof with no visible goals still needs its closure and final compilation.
+
+Each call starts a fresh prover and reads the current file once. The tool does not write candidate code to disk; it discards Coq state on exit. External I/O performed by tactics or plugins is not rolled back. Review a successful candidate, apply it separately, and compile the complete proof. Rebuild both the adapter and native executable when enabling this tool.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -45,9 +49,9 @@ The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [native sources and build workspace](native/README.md) live beside the adapter. The native process owns sentence parsing, checking, and printed snapshots. The tool validates its bounded JSON response and reconstructs adjacent states for a pure report formatter. A single displayed goal can be compared across changing evar identifiers without claiming goal ancestry. Unchanged prefix steps are folded with a visible count, and warnings/errors remain visible. The tool returns the report string as its canonical value, so Native and PTC consumers both receive compact text. Raw prover JSON stays execution-local.
+The [native sources and build workspace](native/README.md) live beside the adapter. The native process owns sentence parsing, checking, and printed snapshots. The tool validates its bounded JSON response and reconstructs adjacent states for a pure report formatter. A single displayed goal can be compared across changing evar identifiers without claiming goal ancestry. Unchanged prefix steps are folded with a visible count, and warnings/errors remain visible. The tool returns the report string as its canonical value, so Native and PTC consumers both receive compact text. Raw prover JSON stays execution-local. Trials parse and execute the prefix once in source order, stop before the selected statement, and then parse and execute candidate sentences in the same prover state. The selected statement and original suffix never enter syntax-stage execution. Reports use a virtual source buffer under the original file path; they do not reconstruct an environment from printed goals.
 
-Each call owns a managed process range, deadline, and cancellation. Plugin unload cancels active calls and waits for process cleanup; a timeout or inconsistent response never publishes a current state as trusted. [Process management](src/process.ts), [native validation](src/protocol.ts), and [report formatting](src/render.ts) own the details. Host presentation uses the generic read card with the input file location; Web uses its existing generic tool rendering.
+Each call owns a managed process range, deadline, and cancellation. Plugin unload cancels active calls and waits for process cleanup; a timeout or inconsistent response never publishes a current state as trusted. [Process management](src/process.ts), [native validation](src/protocol.ts), and [report formatting](src/render.ts) own the details. Host presentation uses a generic read card for inspection and an execute card showing candidate code for trials; both link to the source location. Web uses its existing generic tool rendering.
 
 </details>
 
@@ -73,11 +77,25 @@ Each call owns a managed process range, deadline, and cancellation. Plugin unloa
 
 #### Token effect
 
-One tool schema joins request assembly while the plugin is loaded. The report contains requested proof text rather than the native JSON envelope; `prefix` can still be large and remains subject to the configured DSH output policies.
+Two tool schemas join request assembly while the plugin is loaded. The report contains requested proof text rather than the native JSON envelope; `prefix` can still be large and remains subject to the configured DSH output policies.
 
 #### KV Cache effect
 
 The schema stays stable while the registration remains unchanged. Reports append to tool history; changing the visible tool set changes the request's tool-definition prefix.
+
+### rocq_try
+
+#### What the model sees
+
+The tool accepts `file`, `line`, `column`, and `code`. Reports use `Initial state`, `Executed`, `State after candidate` or `Last valid state before error`, and `Elapsed`. Candidate errors are returned as trial feedback; prefix or infrastructure failures set `isError: true`. Code remains unapplied, and the final report explicitly requires final compilation.
+
+#### Token effect
+
+The additional schema and submitted candidate enter model history. Step differences and diagnostics are returned as text; replaying the prover prefix does not add model requests.
+
+#### KV Cache effect
+
+The schema remains stable across trials; candidate arguments and reports append to history. Loading this plugin changes the tool-definition prefix.
 
 ## Known Limitations and Deferred Work
 
@@ -86,7 +104,7 @@ The schema stays stable while the registration remains unchanged. Reports append
 The backend and deployment determine the available proof environment.
 
 - One plugin instance selects one backend environment; changing switches requires its matching native build and configuration.
-- The process is one-shot; there is no persistent prover or incremental editor synchronization.
+- Each call replays its prefix; there is no persistent prover, prefix cache, or incremental editor synchronization.
 - Snapshots contain printed goals and local hypotheses. They do not expose the entire global environment or infer relationships between replaced goal ids.
 - The native CLI rejects `par:` and requires compatible precompiled libraries. It is built separately from DSH.
 - No specialized Web proof card is provided; reports use the existing generic tool result.

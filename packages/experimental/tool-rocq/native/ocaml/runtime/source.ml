@@ -2,11 +2,7 @@
 
 type t = { path : string; text : string; lines : int array }
 
-let read path =
-  let path = Unix.realpath path in
-  let channel = open_in_bin path in
-  let text = Fun.protect ~finally:(fun () -> close_in_noerr channel)
-      (fun () -> really_input_string channel (in_channel_length channel)) in
+let of_text path text =
   let decoder = Uutf.decoder ~encoding:`UTF_8 (`String text) in
   let rec validate () =
     match Uutf.decode decoder with
@@ -19,6 +15,13 @@ let read path =
   let starts = ref [0] in
   String.iteri (fun i c -> if c = '\n' then starts := (i + 1) :: !starts) text;
   { path; text; lines = Array.of_list (List.rev !starts) }
+
+let read path =
+  let path = Unix.realpath path in
+  let channel = open_in_bin path in
+  let text = Fun.protect ~finally:(fun () -> close_in_noerr channel)
+      (fun () -> really_input_string channel (in_channel_length channel)) in
+  of_text path text
 
 let line_end source line =
   let finish = if line + 1 < Array.length source.lines
@@ -64,3 +67,15 @@ let range source start stop =
 let slice source start stop = String.sub source.text start (stop - start)
 
 let version source = "md5:" ^ Digest.to_hex (Digest.string source.text)
+
+(** Coq may report an EOF error one byte beyond the input. *)
+let bounded_range source first last =
+  let length = String.length source.text in
+  let first = max 0 (min length first) in
+  let last = max first (min length last) in
+  range source first last
+
+let location source byte =
+  let line = ref 0 in
+  Array.iteri (fun index start -> if start <= byte then line := index) source.lines;
+  Loc.create (Loc.InFile {dirpath = None; file = source.path}) (!line + 1) source.lines.(!line) byte byte

@@ -2,15 +2,18 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/rocq.md
-/inspect-coq-rocq-proofs-from-dsh:
-  en: ef81a05feb97c112
-  zh: ed38724dc96a14b5
-/inspect-coq-rocq-proofs-from-dsh/build:
+/inspect-and-try-coq-rocq-proofs-from-dsh:
+  en: 60e249c9b123f88e
+  zh: da92822b165e0158
+/inspect-and-try-coq-rocq-proofs-from-dsh/build:
   en: 04947b136de92901
   zh: 7dd193e5b4192d0e
-/inspect-coq-rocq-proofs-from-dsh/start-dsh-with-the-tool:
+/inspect-and-try-coq-rocq-proofs-from-dsh/start-dsh-with-the-tool:
   en: 12f5963091880251
   zh: e2ba1ff7ef2c9025
-/inspect-coq-rocq-proofs-from-dsh/choose-the-amount-of-history:
+/inspect-and-try-coq-rocq-proofs-from-dsh/choose-the-amount-of-history:
   en: ad11667abde2a6c3
   zh: b811effd49f4ea93
+/inspect-and-try-coq-rocq-proofs-from-dsh/try-candidate-proof-code:
+  en: d3dd1cb9b484625b
+  zh: 97ba11b7e7f384a1

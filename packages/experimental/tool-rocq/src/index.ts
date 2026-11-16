@@ -1,5 +1,6 @@
 /** Optional model tool over the independently compiled ProofStateDiff executable. */
 
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -8,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { RocqProcessError, runQuery } from './process.ts'
 import type { RocqProcessSpec } from './process.ts'
-import type { RocqQuery } from './process.ts'
+import type { RocqQuery, RocqTrialQuery } from './process.ts'
 import type { RocqChanges } from './render.ts'
 
 /** Cordis plugin name. */
@@ -57,7 +58,7 @@ function resolveRequest(args: { file: string; line: number; column: number; chan
   if (!args.file.trim() || !Number.isSafeInteger(args.line) || !Number.isSafeInteger(args.column) || args.line < 1 || args.column < 1) {
     throw new Error('rocq_inspect requires a nonempty file and positive integer line/column.')
   }
-  return { ...args, changes: args.changes ?? 'sentence' }
+  return { file: args.file, line: args.line, column: args.column, changes: args.changes ?? 'sentence' }
 }
 
 /**
@@ -105,6 +106,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     maxEvents: resolved.maxEvents, maxStdoutBytes: resolved.maxStdoutBytes, maxStderrBytes: resolved.maxStderrBytes,
     ...projectRoot === undefined ? {} : { projectRoot } }
   lifetime.signal.throwIfAborted()
+  const execute = async (request: RocqQuery | RocqTrialQuery, exec: ToolRunContext): Promise<string> => {
+    const pending = (async (): Promise<string> => {
+      const signal = AbortSignal.any([exec.signal, lifetime.signal])
+      signal.throwIfAborted()
+      const tool = 'code' in request ? 'rocq_try' : 'rocq_inspect'
+      if (exec.agent === undefined) throw new Error(`${tool} requires a calling agent with a working directory.`)
+      const directory = await ctx.workingDirectory.ensure(exec.agent, signal)
+      const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
+      if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new Error(`${tool} source is not a regular file: ${request.file}`)
+      return runQuery(ctx.subprocess, spec, { ...request, file: ctx.fs.processPath(target) }, signal)
+    })()
+    active.add(pending)
+    try {
+      return await pending
+    } finally {
+      active.delete(pending)
+    }
+  }
   ctx.tools.register(defineTool({
     name: 'rocq_inspect',
     description: 'Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or relative to the session directory; line and column start at 1, columns count Unicode characters. changes defaults to sentence (before, sentence diff, current); prefix shows every proof-state change from file start; none shows only current state. Returns a concise text report. Coq dependencies must already be compiled in the configured environment.',
@@ -117,23 +136,27 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     timeoutMs: resolved.timeoutMs,
     async execute(args, exec) {
-      const request = resolveRequest(args)
-      const pending = (async (): Promise<string> => {
-        const signal = AbortSignal.any([exec.signal, lifetime.signal])
-        signal.throwIfAborted()
-        if (exec.agent === undefined) throw new Error('rocq_inspect requires a calling agent with a working directory.')
-        const directory = await ctx.workingDirectory.ensure(exec.agent, signal)
-        const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
-        if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new Error(`rocq_inspect source is not a regular file: ${request.file}`)
-        return runQuery(ctx.subprocess, spec, { ...request, file: ctx.fs.processPath(target) }, signal)
-      })()
-      active.add(pending)
-      try {
-        return await pending
-      } finally {
-        active.delete(pending)
-      }
+      return execute(resolveRequest(args), exec)
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_inspect', kind: 'read', locations: [{ path: args.file, line: args.line }] }),
   }))
+  ctx.tools.register(defineTool({
+    name: 'rocq_try',
+    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns each successful step’s state changes, remaining goals, candidate-local error location and elapsed time. Incomplete proofs are allowed. Each call uses a disposable prover; Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
+    parameters: {
+      file: { type: 'string', required: true, description: 'Coq/Rocq .v source file, absolute or session-relative.' },
+      line: { type: 'integer', required: true, description: 'One-based line inside the statement to replace, or EOF.' },
+      column: { type: 'integer', required: true, description: 'One-based Unicode scalar column inside that statement, or EOF.' },
+      code: { type: 'string', required: true, description: 'One or more complete Coq sentences to try. May leave goals open.' },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    timeoutMs: resolved.timeoutMs,
+    async execute(args, exec) {
+      if (!args.code.trim()) throw new Error('rocq_try requires a nonempty candidate.')
+      return execute({ ...resolveRequest(args), code: args.code }, exec)
+    },
+    presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: 'execute',
+      rawInput: args.code, locations: [{ path: args.file, line: args.line }] }),
+  }))
+
 }

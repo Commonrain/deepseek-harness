@@ -3,13 +3,13 @@
 open Proof_runtime
 open Proof_state_diff_core
 
-let usage = "proof_state_diff --file FILE --line N --column N [--changes none|sentence|prefix] [-- COQ_ARGS...]"
+let usage = "proof_state_diff --file FILE --line N --column N [--changes none|sentence|prefix] [--try-stdin] [-- COQ_ARGS...]"
 
 let run () =
   let file = ref None and project_root = ref None and project_file = ref None in
   let line = ref 0 and column = ref 0 and changes = ref "none" in
   let no_project = ref false and timeout = ref 60. and max_events = ref 1_000_000 in
-  let coq_args = ref [] and pretty = ref false in
+  let coq_args = ref [] and pretty = ref false and trial = ref false in
   let set reference value = reference := Some value in
   let specs = [
     "--file", Arg.String (set file), "FILE UTF-8 Coq/Rocq source file";
@@ -21,6 +21,7 @@ let run () =
     "--no-project", Arg.Set no_project, " Disable project-file discovery";
     "--timeout", Arg.Set_float timeout, "SECONDS Wall-clock budget (default 60)";
     "--max-events", Arg.Set_int max_events, "N VsRocq event budget per parse/execution (default 1000000)";
+    "--try-stdin", Arg.Set trial, " Read a candidate from stdin; execute before the selected sentence without editing the file";
     "--pretty", Arg.Set pretty, " Indent JSON output";
     "--version", Arg.Unit (fun () ->
       Printf.printf "proof_state_diff 1 (Coq/Rocq %s; OCaml %s)\n" Build_info.rocq_version Build_info.ocaml_version;
@@ -73,8 +74,15 @@ let run () =
         let project = Project.resolve ~source ~root:!project_root ~project_file:!project_file
             ~no_project:!no_project ~arguments:(List.rev !coq_args) in
         let changes = match !changes with "sentence" -> Inspect.Sentence | "prefix" -> Inspect.Prefix | _ -> Inspect.None_ in
-        let result = Inspect.run {source; project; line = !line; column = !column;
+        let options = Inspect.{source; project; line = !line; column = !column;
           changes; max_events = !max_events; check_cancelled} in
+        let result = if !trial then begin
+          let buffer = Buffer.create 256 in
+          (try while true do Buffer.add_channel buffer stdin 1 done with End_of_file -> ());
+          let code = Buffer.contents buffer in
+          if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
+          Trial.run options code
+        end else Inspect.run options in
         check_cancelled ();
         result
       with error ->

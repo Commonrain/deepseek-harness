@@ -1,8 +1,8 @@
-# 从 DSH 查询 Coq/Rocq 证明
+# 从 DSH 检查与试验 Coq/Rocq 证明
 
 [English](rocq.md) | 中文
 
-本指南在源码仓库中启用实验性的 `rocq_inspect` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
+本指南在源码仓库中启用实验性的 `rocq_inspect` 和 `rocq_try` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
 
 ## 构建
 
@@ -43,3 +43,13 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 模型传入文件、行、列；行和按 Unicode 标量计数的列从一开始。`changes` 默认为 `sentence`，包含该句执行前的状态、变化和当前状态。`prefix` 包含从文件开头到该句的变化。成功时，`none` 仅报告选中语句和当前状态。执行失败时，所有模式都会在可用时返回错误前的最后有效状态；请求的执行后状态仍不可用。`prefix` 模式折叠证明状态无变化的步骤并注明数量；单句模式始终显示选中的语句。警告和错误保持可见。
 
 每次查询使用配置的环境，读取当前磁盘上的文件。原生后端负责发现 `_RocqProject`/`_CoqProject` 以及加载已安装的依赖。选择其他环境时，应一起调整 `binary`、`opamSwitch` 和所需的 `projectRoot`/`coqArgs` 配置。边界限制、取消、失败和已知限制参见[适配层参考](../../../packages/experimental/tool-rocq/README.zh.md)。
+
+## 试验候选证明代码
+
+同一个 overlay 会注册 `rocq_try`；需要同时重新构建原生可执行文件和 DSH。传入 `file`、待替换语句内从一开始的 `line`/Unicode 标量 `column`，以及包含一条或多条完整语句的 `code`。试验从该语句执行前开始，忽略原来的后续内容；EOF 表示追加。例如：
+
+```json
+{"file":"packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v","line":3,"column":5,"code":"intros P HP. exact HP."}
+```
+
+初始目标为 `forall P : Prop, P -> P`；试验引入 `P` 和 `HP`，然后留下没有剩余目标的开放证明。它不会执行原来的 `exact HP.` 或 `Qed.`。候选错误返回失败语句、候选内坐标和最后有效状态；更早的前缀失败会阻止试验。连续调用相互独立，继承真实前缀环境，且不会应用候选源码修改。试验不是最终证明检查：需另行应用选中代码并编译完整定理。prover 状态会被丢弃；tactic/插件的外部 I/O 不回滚。共用配置控制取消、进程/输出限制和整次调用时限。当前没有前缀缓存。

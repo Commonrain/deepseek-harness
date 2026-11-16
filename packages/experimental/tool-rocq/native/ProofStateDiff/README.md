@@ -23,7 +23,7 @@ English | [中文](README.zh.md)
 <a id="build"></a>
 ## Build
 
-Run commands from the repository root. Build inside the target project's opam switch. Existing `coqstoq` provides Coq 8.18.0; existing `vsrocq-9` provides Rocq 9.1.0. Both builds and the common native tests have been exercised. Compatibility branches also cover 8.19, 8.20, 9.0, and 9.2, but these versions have not been tested here.
+Run commands from the repository root. Build inside the target project's opam switch. Existing `coqstoq` provides Coq 8.18.0; existing `vsrocq-9` provides Rocq 9.1.0. Both builds and the common native tests have been exercised. Coq 8.20.1 in `pvbench-dsh` also passes the native query and candidate-trial tests. Compatibility branches cover 8.19, 9.0, and 9.2, but these versions have not been tested here.
 
 ```sh
 opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
@@ -132,4 +132,14 @@ The CLI tests reconstruct the final state from prefix deltas, compare owner-loca
 <a id="implementation"></a>
 ## Implementation
 
-[CLI entry](proof_state_diff.ml), [inspection](inspect.ml), [snapshot export](snapshot.ml), and [diff](diff.ml) form this tool. [Shared runtime](../ocaml/runtime/) owns project initialization and VsRocq event driving. [Pinned upstream metadata](../ocaml/upstream/vsrocq/UPSTREAM.json) records the MIT sources, upstream and local checksums, whitespace normalization, and the disabled language-server startup log files. CLI feedback and diagnostics remain available. Python is used for build configuration and tests only; the executable itself is OCaml.
+[CLI entry](proof_state_diff.ml), [inspection](inspect.ml), [candidate trials](trial.ml), [snapshot export](snapshot.ml), and [diff](diff.ml) form this tool. [Shared runtime](../ocaml/runtime/) owns project initialization, sequential candidate interpretation, and VsRocq inspection event driving. [Pinned upstream metadata](../ocaml/upstream/vsrocq/UPSTREAM.json) records the MIT sources, upstream and local checksums, whitespace normalization, and the disabled language-server startup log files. CLI feedback and diagnostics remain available. Python is used for build configuration and tests only; the executable itself is OCaml.
+
+## Try candidate code
+
+Pass `--try-stdin` to read UTF-8 candidate code from stdin and execute it before the selected sentence; EOF appends. The original selected sentence and suffix are excluded from syntax-stage and proof execution. Prefix statements run once in source order; candidate parsing starts only after the prefix succeeds. Each call uses an in-memory document under the real file path, replays the real prefix, and discards its prover state. It never applies source edits. Tactic/plugin external I/O is not rolled back. The shared timeout and event/output budgets still apply. Trials always return per-candidate-sentence deltas, regardless of `--changes`.
+
+```sh
+printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
+```
+
+A trial response has `operation: "try"`, the original `sourceVersion` and `anchor`, virtual `candidateStart`, `initialState`, candidate `changes`, `state`, `lastSuccessfulState`, and `timing` in seconds (`prefixSeconds`, `candidateSeconds`, `totalSeconds`). `anchor` is null at EOF or when a prefix failure prevents resolving the selected statement. EOF diagnostic ranges are bounded by the virtual source. Error `phase` distinguishes `prefix` from `candidate`; a prefix failure never executes the candidate. Candidate errors retain the last valid state and use exit 3, while success uses exit 0 even when goals remain. Initialization/timeout failures use the existing generic error response without a trusted state. An empty active goal list does not imply proof closure; inspect all goal groups and compile the final source. The tool replays prefixes and has no cache.

@@ -4369,7 +4369,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-rocq`
 
 - `inject`: `tools` · `subprocess` · `fs` · `workingDirectory`
-- `source`: [`packages/experimental/tool-rocq/src/index.ts:20`](../packages/experimental/tool-rocq/src/index.ts)
+- `source`: [`packages/experimental/tool-rocq/src/index.ts:21`](../packages/experimental/tool-rocq/src/index.ts)
 
 ```ts config-catalog
 /** Native toolchain selection and explicit acquisition/execution budgets. */

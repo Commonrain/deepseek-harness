@@ -23,7 +23,7 @@ description: "构建和运行原生 Coq/Rocq sentence 查询程序，读取 JSON
 <a id="build"></a>
 ## 构建
 
-在仓库根目录执行命令，并使用目标工程的 opam switch 构建。现有 `coqstoq` 提供 Coq 8.18.0；现有 `vsrocq-9` 提供 Rocq 9.1.0。两种构建及通用原生测试均已执行验证。兼容分支还覆盖 8.19、8.20、9.0 和 9.2，但本机尚未测试这些版本。
+在仓库根目录执行命令，并使用目标工程的 opam switch 构建。现有 `coqstoq` 提供 Coq 8.18.0；现有 `vsrocq-9` 提供 Rocq 9.1.0。两种构建及通用原生测试均已执行验证。`pvbench-dsh` 中的 Coq 8.20.1 也通过原生查询及候选试验测试。兼容分支还覆盖 8.19、9.0 和 9.2，但本机尚未测试这些版本。
 
 ```sh
 opam exec --switch=coqstoq -- make -C packages/experimental/tool-rocq/native BUILD_DIR=_build/coqstoq
@@ -132,4 +132,14 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 <a id="implementation"></a>
 ## 实现
 
-本工具由 [CLI 入口](proof_state_diff.ml)、[查询逻辑](inspect.ml)、[快照导出](snapshot.ml)和 [diff](diff.ml) 组成。[共享 runtime](../ocaml/runtime/)负责工程初始化和 VsRocq 事件驱动。[固定版本的上游元数据](../ocaml/upstream/vsrocq/UPSTREAM.json)记录 MIT 源码、上游与本地校验和、空白规范化以及关闭语言服务器启动日志文件的修改。CLI 反馈和诊断仍然可用。Python 仅用于构建配置和测试；可执行程序本身使用 OCaml。
+本工具由 [CLI 入口](proof_state_diff.ml)、[查询逻辑](inspect.ml)、[候选试验](trial.ml)、[快照导出](snapshot.ml)和 [diff](diff.ml) 组成。[共享 runtime](../ocaml/runtime/)负责工程初始化、候选的顺序解释执行和 VsRocq 查询事件驱动。[固定版本的上游元数据](../ocaml/upstream/vsrocq/UPSTREAM.json)记录 MIT 源码、上游与本地校验和、空白规范化以及关闭语言服务器启动日志文件的修改。CLI 反馈和诊断仍然可用。Python 仅用于构建配置和测试；可执行程序本身使用 OCaml。
+
+## 试验候选代码
+
+传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验；EOF 表示追加。原选中语句及后缀不参与语法阶段或证明执行。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。
+
+```sh
+printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
+```
+
+试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。在 EOF 或前缀失败导致无法定位选中语句时，`anchor` 为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。工具会重放前缀，目前没有缓存。

@@ -15,8 +15,8 @@
   en: e52a8c5cb68deb17
   zh: 6a53699309c72d2e
 /proofstatediff/build:
-  en: e497ac60196ca939
-  zh: 5ca4d21cb2efdeee
+  en: e52d8afe3de6a5a9
+  zh: e9d8f04570d6225a
 /proofstatediff/query-a-file:
   en: 1da25e32c92e56f5
   zh: dcfe9b61a898b271
@@ -33,5 +33,8 @@
   en: 7f0d632f074e9abf
   zh: 6030fd019a0db83a
 /proofstatediff/implementation:
-  en: 8176987cf53fa123
-  zh: 9b8d730a71d25816
+  en: 17b916caec120b90
+  zh: b604fa57fc308059
+/proofstatediff/try-candidate-code:
+  en: 8a18b80e80b57bca
+  zh: 9b6636d8ef48618b

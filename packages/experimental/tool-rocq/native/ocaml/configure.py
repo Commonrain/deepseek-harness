@@ -73,7 +73,7 @@ let opam_switch_prefix = {('Some ' + json.dumps(os.environ['OPAM_SWITCH_PREFIX']
 ''')
 write_if_changed(root / "ProofStateDiff/dune", '''(library
  (name proof_state_diff_core)
- (modules snapshot diff inspect)
+ (modules snapshot diff inspect trial)
  (libraries proof_runtime dm protocol unix yojson))
 
 (executable
