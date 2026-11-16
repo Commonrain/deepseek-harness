@@ -1,0 +1,1534 @@
+{
+  "schemaVersion": 1,
+  "operation": "try",
+  "status": "ok",
+  "sourceVersion": "md5:ec9d34892e9a5a8d47ed0098d3607fd8",
+  "anchor": {
+    "start": {
+      "line": 3,
+      "column": 3,
+      "byte": 51
+    },
+    "end": {
+      "line": 3,
+      "column": 15,
+      "byte": 63
+    }
+  },
+  "candidateStart": {
+    "line": 4,
+    "column": 1,
+    "byte": 52
+  },
+  "initialState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "state": {
+    "proof": {
+      "goals": [
+        {
+          "id": 13,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "n"
+              ],
+              "type": "nat",
+              "body": "0"
+            },
+            {
+              "names": [
+                "Hpair"
+              ],
+              "type": "P /\\ P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 13,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "n"
+              ],
+              "type": "nat",
+              "body": "0"
+            },
+            {
+              "names": [
+                "Hpair"
+              ],
+              "type": "P /\\ P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "lastSuccessfulState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 13,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "n"
+              ],
+              "type": "nat",
+              "body": "0"
+            },
+            {
+              "names": [
+                "Hpair"
+              ],
+              "type": "P /\\ P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 13,
+          "name": null,
+          "goal": "P",
+          "hypotheses": [
+            {
+              "names": [
+                "P"
+              ],
+              "type": "Prop",
+              "body": null
+            },
+            {
+              "names": [
+                "HP"
+              ],
+              "type": "P",
+              "body": null
+            },
+            {
+              "names": [
+                "n"
+              ],
+              "type": "nat",
+              "body": "0"
+            },
+            {
+              "names": [
+                "Hpair"
+              ],
+              "type": "P /\\ P",
+              "body": null
+            }
+          ]
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 3,
+        "text": "intros P HP.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 1,
+            "byte": 52
+          },
+          "end": {
+            "line": 4,
+            "column": 13,
+            "byte": 64
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P : Prop, P -> P",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            3
+          ],
+          "unfocusedGoals": [
+            3
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 4,
+        "text": "pose (n := 0 + 0).",
+        "range": {
+          "start": {
+            "line": 5,
+            "column": 1,
+            "byte": 65
+          },
+          "end": {
+            "line": 5,
+            "column": 19,
+            "byte": 83
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 4,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0 + 0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            4
+          ],
+          "unfocusedGoals": [
+            4
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 5,
+        "text": "cbv in n.",
+        "range": {
+          "start": {
+            "line": 6,
+            "column": 1,
+            "byte": 84
+          },
+          "end": {
+            "line": 6,
+            "column": 10,
+            "byte": 93
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 5,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 4,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0 + 0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            5
+          ],
+          "unfocusedGoals": [
+            5
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 6,
+        "text": "change (id P) in HP.",
+        "range": {
+          "start": {
+            "line": 7,
+            "column": 1,
+            "byte": 94
+          },
+          "end": {
+            "line": 7,
+            "column": 21,
+            "byte": 114
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 7,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "id P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 5,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            7
+          ],
+          "unfocusedGoals": [
+            7
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 7,
+        "text": "change P in HP.",
+        "range": {
+          "start": {
+            "line": 8,
+            "column": 1,
+            "byte": 115
+          },
+          "end": {
+            "line": 8,
+            "column": 16,
+            "byte": 130
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 8,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 7,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "id P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            8
+          ],
+          "unfocusedGoals": [
+            8
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 8,
+        "text": "pose proof HP as HQ.",
+        "range": {
+          "start": {
+            "line": 9,
+            "column": 1,
+            "byte": 131
+          },
+          "end": {
+            "line": 9,
+            "column": 21,
+            "byte": 151
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 10,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 8,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            10
+          ],
+          "unfocusedGoals": [
+            10
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 9,
+        "text": "clear HQ.",
+        "range": {
+          "start": {
+            "line": 10,
+            "column": 1,
+            "byte": 152
+          },
+          "end": {
+            "line": 10,
+            "column": 10,
+            "byte": 161
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 11,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 10,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              },
+              {
+                "names": [
+                  "HQ"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            11
+          ],
+          "unfocusedGoals": [
+            11
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 10,
+        "text": "assert (Hpair : P /\\ P).",
+        "range": {
+          "start": {
+            "line": 11,
+            "column": 1,
+            "byte": 162
+          },
+          "end": {
+            "line": 11,
+            "column": 25,
+            "byte": 186
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 12,
+            "name": null,
+            "goal": "P /\\ P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          },
+          {
+            "id": 13,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              },
+              {
+                "names": [
+                  "Hpair"
+                ],
+                "type": "P /\\ P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 11,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            12,
+            13
+          ],
+          "unfocusedGoals": [
+            12,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 11,
+        "text": "{",
+        "range": {
+          "start": {
+            "line": 12,
+            "column": 1,
+            "byte": 187
+          },
+          "end": {
+            "line": 12,
+            "column": 2,
+            "byte": 188
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [
+          {
+            "id": 13,
+            "locations": {
+              "before": [
+                "goals",
+                "unfocusedGoals"
+              ],
+              "after": [
+                "unfocusedGoals"
+              ]
+            }
+          }
+        ],
+        "orderAfter": {
+          "goals": [
+            12
+          ],
+          "unfocusedGoals": [
+            12,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 12,
+        "text": "split.",
+        "range": {
+          "start": {
+            "line": 12,
+            "column": 3,
+            "byte": 189
+          },
+          "end": {
+            "line": 12,
+            "column": 9,
+            "byte": 195
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 15,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          },
+          {
+            "id": 16,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 12,
+            "name": null,
+            "goal": "P /\\ P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            15,
+            16
+          ],
+          "unfocusedGoals": [
+            15,
+            16,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 13,
+        "text": "-",
+        "range": {
+          "start": {
+            "line": 13,
+            "column": 1,
+            "byte": 196
+          },
+          "end": {
+            "line": 13,
+            "column": 2,
+            "byte": 197
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [
+          {
+            "id": 16,
+            "locations": {
+              "before": [
+                "goals",
+                "unfocusedGoals"
+              ],
+              "after": [
+                "unfocusedGoals"
+              ]
+            }
+          }
+        ],
+        "orderAfter": {
+          "goals": [
+            15
+          ],
+          "unfocusedGoals": [
+            15,
+            16,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 14,
+        "text": "exact HP.",
+        "range": {
+          "start": {
+            "line": 13,
+            "column": 3,
+            "byte": 198
+          },
+          "end": {
+            "line": 13,
+            "column": 12,
+            "byte": 207
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [
+          {
+            "id": 15,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [],
+          "unfocusedGoals": [
+            16,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 15,
+        "text": "-",
+        "range": {
+          "start": {
+            "line": 14,
+            "column": 1,
+            "byte": 208
+          },
+          "end": {
+            "line": 14,
+            "column": 2,
+            "byte": 209
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [
+          {
+            "id": 16,
+            "locations": {
+              "before": [
+                "unfocusedGoals"
+              ],
+              "after": [
+                "goals",
+                "unfocusedGoals"
+              ]
+            }
+          }
+        ],
+        "orderAfter": {
+          "goals": [
+            16
+          ],
+          "unfocusedGoals": [
+            16,
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 16,
+        "text": "exact HP.",
+        "range": {
+          "start": {
+            "line": 14,
+            "column": 3,
+            "byte": 210
+          },
+          "end": {
+            "line": 14,
+            "column": 12,
+            "byte": 219
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [
+          {
+            "id": 16,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              },
+              {
+                "names": [
+                  "n"
+                ],
+                "type": "nat",
+                "body": "0"
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [],
+          "unfocusedGoals": [
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 17,
+        "text": "}",
+        "range": {
+          "start": {
+            "line": 15,
+            "column": 1,
+            "byte": 220
+          },
+          "end": {
+            "line": 15,
+            "column": 2,
+            "byte": 221
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [],
+        "updated": [
+          {
+            "id": 13,
+            "locations": {
+              "before": [
+                "unfocusedGoals"
+              ],
+              "after": [
+                "goals",
+                "unfocusedGoals"
+              ]
+            }
+          }
+        ],
+        "orderAfter": {
+          "goals": [
+            13
+          ],
+          "unfocusedGoals": [
+            13
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    }
+  ],
+  "timing": {
+    "prefixSeconds": 0.02,
+    "candidateSeconds": 0.01,
+    "totalSeconds": 0.03
+  }
+}

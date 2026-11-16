@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { RocqProcessError, runQuery } from './process.ts'
 import type { RocqProcessSpec } from './process.ts'
 import type { RocqQuery, RocqTrialQuery } from './process.ts'
-import type { RocqChanges } from './render.ts'
+import type { RocqChanges, RocqRange } from './render.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-rocq'
@@ -41,6 +41,10 @@ export interface Config {
   maxEvents?: number
   /** Native stdout collection bound (default 16000000 bytes). */
   maxStdoutBytes?: number
+  /** Complete trial report limit in Unicode characters, at least 512 (default 4000). */
+  maxReportChars?: number
+  /** Maximum candidate sentences shown in a requested trace interval (default 5). */
+  maxTraceSteps?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }
@@ -49,7 +53,8 @@ export const Config: z<Config> = z.object({
   binary: z.string().required(), cwd: z.string().required(), binaryArgs: z.array(String).default([]),
   opamSwitch: z.string(), opamCommand: z.string().default('opam'), projectRoot: z.string(), coqArgs: z.array(String).default([]),
   timeoutMs: z.number().default(60_000), graceMs: z.number().default(2_000), maxEvents: z.number().default(1_000_000),
-  maxStdoutBytes: z.number().default(16_000_000), maxStderrBytes: z.number().default(64_000),
+  maxStdoutBytes: z.number().default(16_000_000), maxReportChars: z.number().default(4_000),
+  maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
 })
 
 type ResolvedConfig = Required<Omit<Config, 'opamSwitch' | 'projectRoot'>> & Pick<Config, 'opamSwitch' | 'projectRoot'>
@@ -61,8 +66,16 @@ function resolveRequest(args: { file: string; line: number; column: number; chan
   return { file: args.file, line: args.line, column: args.column, changes: args.changes ?? 'sentence' }
 }
 
+function resolveRange(range: RocqRange | undefined, name: string): RocqRange | null {
+  if (range === undefined) return null
+  if (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 1 || range.end < range.start) {
+    throw new Error(`rocq_try ${name} requires positive safe integers with start <= end.`)
+  }
+  return { start: range.start, end: range.end }
+}
+
 /**
- * Resolve the native backend and register rocq_inspect for model and PTC calls.
+ * Resolve the native backend and register proof inspection and candidate trials for model and PTC calls.
  * @param ctx - Scoped tools and execution services.
  * @param config - Loader-validated native configuration.
  * @returns Activation after executable and directory checks finish.
@@ -73,12 +86,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (!resolved[field].trim()) throw new Error(`tool-rocq: ${field} must be nonempty`)
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
-  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes'] as const) {
+  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
   for (const field of ['timeoutMs', 'graceMs'] as const) {
     if (resolved[field] > 2_147_483_647) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
+  if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
   const lifetime = new AbortController()
   const active = new Set<Promise<string>>()
   ctx.on('internal/plugin', (fiber) => {
@@ -103,7 +117,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const argv = resolved.opamSwitch === undefined ? [binary, ...resolved.binaryArgs]
     : [await ctx.subprocess.resolveExecutable(resolved.opamCommand, undefined, lifetime.signal), 'exec', `--switch=${resolved.opamSwitch}`, '--', binary, ...resolved.binaryArgs]
   const spec: RocqProcessSpec = { argv, cwd, coqArgs: resolved.coqArgs, timeoutMs: resolved.timeoutMs, graceMs: resolved.graceMs,
-    maxEvents: resolved.maxEvents, maxStdoutBytes: resolved.maxStdoutBytes, maxStderrBytes: resolved.maxStderrBytes,
+    maxEvents: resolved.maxEvents, maxStdoutBytes: resolved.maxStdoutBytes,
+    maxReportChars: resolved.maxReportChars, maxStderrBytes: resolved.maxStderrBytes,
     ...projectRoot === undefined ? {} : { projectRoot } }
   lifetime.signal.throwIfAborted()
   const execute = async (request: RocqQuery | RocqTrialQuery, exec: ToolRunContext): Promise<string> => {
@@ -142,18 +157,33 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns each successful step’s state changes, remaining goals, candidate-local error location and elapsed time. Incomplete proofs are allowed. Each call uses a disposable prover; Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
+    description: 'Try a multi-sentence Coq/Rocq candidate before the sentence at file/line/column, or append at EOF. The selected original sentence and later source are not executed. Replays the real prefix with its imports, scopes and local hypotheses; does not edit the source. Returns a bounded final proof environment with local hypotheses, goal counts, errors and elapsed time. Omit steps by default. For debugging, select an inclusive candidate-sentence interval with steps={start:2,end:3}; Proof/Qed and bullets count as sentences. Trace queries omit the final environment to avoid repetition; the complete candidate still executes. All reports have the same output limit. Use goal to select another remaining goal and hypotheses={start:1,end:8} to page its context. Repeating a query re-executes the candidate. Incomplete proofs are allowed. Each call uses a disposable prover; Coq state is discarded, but external I/O by tactics/plugins is not rolled back. Apply a chosen candidate separately and compile to verify the complete proof.',
     parameters: {
       file: { type: 'string', required: true, description: 'Coq/Rocq .v source file, absolute or session-relative.' },
       line: { type: 'integer', required: true, description: 'One-based line inside the statement to replace, or EOF.' },
       column: { type: 'integer', required: true, description: 'One-based Unicode scalar column inside that statement, or EOF.' },
       code: { type: 'string', required: true, description: 'One or more complete Coq sentences to try. May leave goals open.' },
+      steps: { type: 'object', additionalProperties: false, description: `Optional inclusive candidate-sentence interval to trace, at most ${resolved.maxTraceSteps} sentences; omit for final state only.`,
+        properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
+      goal: { type: 'integer', description: 'One-based remaining goal to display without steps; default 1. Goals are deduplicated across focus groups.' },
+      hypotheses: { type: 'object', additionalProperties: false, description: 'Optional inclusive hypothesis interval for the selected final goal; omits the conclusion while paging context. Use without steps.',
+        properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
     },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     timeoutMs: resolved.timeoutMs,
     async execute(args, exec) {
       if (!args.code.trim()) throw new Error('rocq_try requires a nonempty candidate.')
-      return execute({ ...resolveRequest(args), code: args.code }, exec)
+      const steps = resolveRange(args.steps, 'steps')
+      const hypotheses = resolveRange(args.hypotheses, 'hypotheses')
+      if (steps && steps.end - steps.start + 1 > resolved.maxTraceSteps) {
+        throw new Error(`rocq_try steps must select at most ${resolved.maxTraceSteps} sentences; narrow the interval.`)
+      }
+      if (steps && (args.goal !== undefined || hypotheses)) {
+        throw new Error('rocq_try steps cannot be combined with goal or hypotheses; omit steps to inspect the final environment.')
+      }
+      const goal = args.goal ?? 1
+      if (!Number.isSafeInteger(goal) || goal < 1) throw new Error('rocq_try goal must be a positive safe integer.')
+      return execute({ ...resolveRequest(args), code: args.code, view: { steps, goal, hypotheses } }, exec)
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: 'execute',
       rawInput: args.code, locations: [{ path: args.file, line: args.line }] }),

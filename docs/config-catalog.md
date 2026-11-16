@@ -4394,6 +4394,10 @@ export interface Config {
   maxEvents?: number
   /** Native stdout collection bound (default 16000000 bytes). */
   maxStdoutBytes?: number
+  /** Complete trial report limit in Unicode characters, at least 512 (default 4000). */
+  maxReportChars?: number
+  /** Maximum candidate sentences shown in a requested trace interval (default 5). */
+  maxTraceSteps?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
 }

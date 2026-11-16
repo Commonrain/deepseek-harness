@@ -14,7 +14,7 @@ afterEach(async () => {
   for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
 })
 const spec: RocqProcessSpec = { argv: [process.execPath], cwd: process.cwd(), coqArgs: [], timeoutMs: 60_000,
-  graceMs: 2_000, maxEvents: 1_000_000, maxStdoutBytes: 16_000_000, maxStderrBytes: 64_000 }
+  graceMs: 2_000, maxEvents: 1_000_000, maxStdoutBytes: 16_000_000, maxStderrBytes: 64_000, maxReportChars: 4_000 }
 const query = { file: '/Subject.v', line: 3, column: 5, changes: 'sentence' as const }
 
 async function setup(text: string | undefined, outcome: SubprocessOutcome = { exitCode: 0, signal: null }, stdin?: Writable) {
@@ -28,7 +28,7 @@ async function setup(text: string | undefined, outcome: SubprocessOutcome = { ex
     collected: text === undefined ? {} : { stdout: { readFrom: () => ({ text, nextOffset: text.length, lossy: false }) } },
   }
   vi.spyOn(ctx.subprocess, 'spawn').mockReturnValueOnce(handle)
-  return { trial: () => runQuery(ctx.subprocess, spec, { ...query, code: 'exact I.' }, new AbortController().signal),
+  return { trial: () => runQuery(ctx.subprocess, spec, { ...query, code: 'exact I.', view: { steps: null, goal: 1, hypotheses: null } }, new AbortController().signal),
     run: () => runQuery(ctx.subprocess, spec, query, new AbortController().signal), terminate, waitForExit }
 }
 

@@ -37,7 +37,7 @@ Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the nati
 
 The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-rocq) owns every accepted field and acquisition/timeout budget. `binaryArgs` normally stays empty; `opamCommand` defaults to `opam`.
 
-`rocq_try({file, line, column, code})` executes one multi-sentence candidate before the selected statement; EOF appends. The original selected statement and later source are excluded. A failed earlier prefix prevents the candidate from running. Candidate failures are normal reports with candidate-local error coordinates and the last valid hypotheses/goals; prefix, timeout, cancellation, protocol, and process failures remain tool errors. Reports include every successful candidate step, all goal groups, and prefix/candidate/total wall time. An open proof with no visible goals still needs its closure and final compilation.
+`rocq_try({file, line, column, code})` executes a candidate before the selected statement; EOF appends. The original selected statement and suffix are excluded. An earlier prefix failure prevents execution. Candidate rejection is normal feedback with local error coordinates and the last valid state; prefix, timeout, cancellation, protocol and process failures remain tool errors. The default report shows one final goal with indexed local hypotheses, grouping adjacent declarations of the same type and body. `goal` selects a remaining goal; `hypotheses: {start, end}` pages its context without repeating the conclusion. `steps: {start, end}` instead shows compact changes for an inclusive candidate-sentence interval, omitting the final environment. It cannot be combined with goal/context selection; the whole candidate still executes. Proof/Qed and bullets count as sentences. `maxTraceSteps` defaults to 5; `maxReportChars` bounds every complete report to 4000 Unicode characters by default (minimum 512), with explicit truncation and retained timing/retrieval instructions. An open proof without remaining goals still needs closure and final compilation.
 
 Each call starts a fresh prover and reads the current file once. The tool does not write candidate code to disk; it discards Coq state on exit. External I/O performed by tactics or plugins is not rolled back. Review a successful candidate, apply it separately, and compile the complete proof. Rebuild both the adapter and native executable when enabling this tool.
 
@@ -87,11 +87,11 @@ The schema stays stable while the registration remains unchanged. Reports append
 
 #### What the model sees
 
-The tool accepts `file`, `line`, `column`, and `code`. Reports use `Initial state`, `Executed`, `State after candidate` or `Last valid state before error`, and `Elapsed`. Candidate errors are returned as trial feedback; prefix or infrastructure failures set `isError: true`. Code remains unapplied, and the final report explicitly requires final compilation.
+The tool accepts `file`, `line`, `column`, `code`, and optional goal/context or sentence-interval selectors. Reports contain `State after candidate` or `Last valid state before error`, a deduplicated goal count, an indexed local context or selected changes, and `Elapsed`. Goal membership is counted once across focus groups. Trace deltas print changed goals without the old formula and reference a previously printed identical target; unchanged steps do not repeat their environment. Exact local-context prefixes repeated in Coq errors are replaced by a reference when the default final environment shows them. Candidate errors remain trial feedback; prefix and infrastructure failures set `isError: true`.
 
 #### Token effect
 
-The additional schema and submitted candidate enter model history. Step differences and diagnostics are returned as text; replaying the prover prefix does not add model requests.
+The schema and submitted candidate enter model history. Every response is bounded; final-state queries avoid intermediate history, and trace queries avoid repeating the final context. Repeating a query replays its prefix and candidate without calling a model inside the tool.
 
 #### KV Cache effect
 

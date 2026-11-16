@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { parseResponse, parseTrialResponse } from './protocol.ts'
 import { diagnosticText, renderResponse, renderTrial } from './render.ts'
-import type { RocqChanges } from './render.ts'
+import type { RocqChanges, RocqTrialView } from './render.ts'
 
 /** Fully resolved native invocation and resource budgets. */
 export interface RocqProcessSpec {
@@ -26,6 +26,8 @@ export interface RocqProcessSpec {
   readonly maxEvents: number
   /** Complete native JSON acquisition bound. */
   readonly maxStdoutBytes: number
+  /** Complete trial report bound in Unicode characters. */
+  readonly maxReportChars: number
   /** Diagnostic-tail bound. */
   readonly maxStderrBytes: number
 }
@@ -42,6 +44,8 @@ export interface RocqQuery {
 export interface RocqTrialQuery extends RocqQuery {
   /** Candidate sentences sent as UTF-8 stdin, without shell expansion. */
   readonly code: string
+  /** Explicitly resolved final-state selection and optional trace interval. */
+  readonly view: RocqTrialView
 }
 
 /** Structured identity for native query and infrastructure failures. */
@@ -75,6 +79,7 @@ export async function runQuery(
   }, spec.timeoutMs)
   const combined = AbortSignal.any([signal, deadline.signal])
   const trial = 'code' in query
+  const view = trial ? query.view : { steps: null, goal: 1, hypotheses: null }
   const tool = trial ? 'rocq_try' : 'rocq_inspect'
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
     '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
@@ -113,7 +118,7 @@ export async function runQuery(
       }
       let report: string
       try {
-        report = 'operation' in response ? renderTrial(response) : renderResponse(response, query.changes)
+        report = 'operation' in response ? renderTrial(response, view, spec.maxReportChars) : renderResponse(response, query.changes)
       } catch (error: unknown) {
         throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an inconsistent state history. Rebuild the native executable.', { cause: error })
       }

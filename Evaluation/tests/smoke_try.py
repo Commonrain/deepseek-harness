@@ -30,7 +30,7 @@ class TrialSmoke(CoqStoq):
 
     def prompt(self, metadata: dict, variant: str) -> str:
         return ('This is a rocq_try integration check. Make these two rocq_try calls in order, both on '
-                'Subject.v at line 3 column 3: first code="idtac. exact 0.", then code="exact I.". '
+                'Subject.v at line 3 column 3: first code="idtac. exact 0.", then code="exact I." with steps={"start":1,"end":1}. '
                 'Read both results. Do not modify Subject.v. Do not call other prover tools or delegate. '
                 'Then replace only Result.v\'s Proof. Admitted. with Proof. exact I. Qed., compile it with coqc -Q . TrialSmoke Result.v, '
                 'and finish. An unsuccessful candidate is expected feedback, not a reason to stop.')
@@ -56,6 +56,10 @@ def main():
         raise RuntimeError(f'Missing completed trial calls: {attempt}')
     if 'Last valid state before error:' not in str(results[calls[0]['callId']]):
         raise RuntimeError('Rejected candidate lost its last valid state')
+    if 'Candidate steps' in str(results[calls[0]['callId']]) or 'Last valid state before error:' not in str(results[calls[0]['callId']]):
+        raise RuntimeError('Default feedback did not return the final environment')
+    if calls[1]['input'].get('steps') != {'start': 1, 'end': 1} or '[1] exact I.' not in str(results[calls[1]['callId']]):
+        raise RuntimeError('Selected sentence trace was not exercised')
     if (attempt / 'workspace/Subject.v').read_text() != SUBJECT:
         raise RuntimeError('Trial source was modified')
     if json.loads((attempt / 'result.json').read_text())['status'] != 'pass':

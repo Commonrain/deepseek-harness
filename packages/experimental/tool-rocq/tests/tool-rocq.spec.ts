@@ -255,10 +255,11 @@ describe('rocq_try through real Loader composition', () => {
     expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_try')).toBe(true)
     const result = await trial()
     expect(result.isError).toBe(false)
-    expect(result.value).toContain('Initial state:')
-    expect(result.value).toContain('Executed: intros P HP.')
+    expect(result.value).not.toContain('Initial state:')
+    expect(result.value).not.toContain('Executed: intros P HP.')
+    expect(result.value).toContain('Candidate accepted; executed 2 sentence(s).')
     expect(result.value).toContain('0.030 s')
-    expect(result.value).toContain('Final compilation is still required.')
+    expect(result.value).toContain('Apply chosen edits and compile.')
     expect(await readFile(join(directory, 'Subject.v'), 'utf8')).toBe(before)
     const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
     expect(argv).toContain('--try-stdin')
@@ -268,6 +269,54 @@ describe('rocq_try through real Loader composition', () => {
       .toMatchObject({ card: 'generic', kind: 'execute', rawInput: 'idtac.' })
   })
 
+  it('offers bounded sentence intervals and final context', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
+    const { trial } = await mount({ binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
+    const args = { file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact 0.' }
+    const state = await trial(args)
+    expect(state.isError).toBe(false)
+    expect(state.value).toContain('[2] HP : P')
+    const trace = await trial({ ...args, steps: { start: 1, end: 1 } })
+    expect(trace.isError).toBe(false)
+    expect(trace.value).toContain('[1] intros P HP.')
+    expect(trace.value).not.toContain('Context:')
+    const context = await trial({ ...args, goal: 1, hypotheses: { start: 2, end: 2 } })
+    expect(context.isError).toBe(false)
+    expect(context.value).toContain('[2] HP : P')
+    expect(context.value).not.toContain('[1] P : Prop')
+  })
+
+  it.each([
+    { steps: { start: 0, end: 1 } }, { steps: { start: 2, end: 1 } }, { steps: { start: 1, end: 6 } },
+    { steps: { start: 1.5, end: 2 } }, { steps: { start: 1, end: 2.5 } },
+    { steps: { start: 1 } }, { steps: { start: 1, end: 1, extra: true } }, { hypotheses: { start: 0, end: 1 } }, { goal: 0 },
+    { steps: { start: 1, end: 1 }, goal: 1 }, { steps: { start: 1, end: 1 }, hypotheses: { start: 1, end: 2 } },
+  ])('rejects invalid feedback selections before launching the prover (%j)', async (selection) => {
+    const { trial, argsFile } = await mount()
+    const result = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'idtac.', ...selection })
+    expect(result.isError).toBe(true)
+    await expect(readFile(argsFile)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('enforces the same report limit for final states and selected traces', async () => {
+    const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
+    const { trial } = await mount({ maxReportChars: 512, maxTraceSteps: 1,
+      binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
+    for (const selection of [{}, { steps: { start: 1, end: 1 } }]) {
+      const result = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact 0.', ...selection })
+      expect(result.isError).toBe(false)
+      if (typeof result.value !== 'string') throw new Error('Expected text report')
+      expect(Array.from(result.value).length).toBeLessThanOrEqual(512)
+      expect(result.value).toContain('[Report truncated;')
+    }
+    expect((await trial({ file: 'Subject.v', line: 3, column: 5, code: 'idtac.', steps: { start: 1, end: 2 } })).isError).toBe(true)
+  })
+
+  it('rejects summary budgets too small to retain status and retrieval instructions', async () => {
+    const { ctx } = await mount({ maxReportChars: 511 })
+    expect(ctx.tools.get('rocq_try')).toBeUndefined()
+  })
+
   it('returns rejected candidates as useful feedback rather than infrastructure failures', async () => {
     const fixture = fileURLToPath(new URL('./fixtures/trial-failure.json', import.meta.url))
     const { trial } = await mount({ binaryArgs: [script, '--fixture-response', fixture, '--fixture-bad-exit'] })
@@ -275,7 +324,7 @@ describe('rocq_try through real Loader composition', () => {
     expect(result.isError).toBe(false)
     expect(result.value).toContain('Candidate failed at line 1, column 14.')
     expect(result.value).toContain('Last valid state before error:')
-    expect(result.value).toContain('HP : P')
+    expect(result.value).toContain('⊢ P')
   })
 
   it('reports prefix errors, invalid code and unsupported backends as failures', async () => {
@@ -303,6 +352,11 @@ describe('rocq_try through real Loader composition', () => {
     const failed = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP.\nexact 0.' })
     expect(failed.isError).toBe(false)
     expect(failed.value).toContain('Candidate failed at line 2, column 1.')
+    expect(failed.value).toContain('[2] HP : P')
+    const trace = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact HP.', steps: { start: 1, end: 1 } })
+    expect(trace.isError).toBe(false)
+    expect(trace.value).toContain('[1] intros P HP.')
+    expect(trace.value).not.toContain('Context:')
     const success = await trial()
     expect(success.isError).toBe(false)
     expect(success.value).toContain('no remaining goals')

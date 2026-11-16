@@ -216,26 +216,147 @@ export function renderResponse(response: RocqBackendResponse, mode: RocqChanges)
   return lines.join('\n').trim()
 }
 
+/** Inclusive one-based candidate-sentence or local-hypothesis interval. */
+export interface RocqRange {
+  readonly start: number
+  readonly end: number
+}
+
+/** Resolved selection for one bounded candidate report. */
+export interface RocqTrialView {
+  /** Optional candidate sentences whose changes should be printed. */
+  readonly steps: RocqRange | null
+  /** One-based goal in active, unfocused, shelved, then given-up order, without duplicates. */
+  readonly goal: number
+  /** Optional local hypotheses of the selected final goal. */
+  readonly hypotheses: RocqRange | null
+}
+
+function compactContext(goal: RocqGoal, range: RocqRange | null): string[] {
+  const hyps = expanded(goal).hypotheses
+  const start = range ? range.start - 1 : 0
+  const end = range ? range.end : hyps.length
+  const groups: { first: number; last: number; hyp: RocqGoal['hypotheses'][number] }[] = []
+  for (const [offset, hyp] of hyps.slice(start, end).entries()) {
+    const previous = groups.at(-1)
+    if (previous && previous.hyp.type === hyp.type && previous.hyp.body === hyp.body) {
+      previous.last = start + offset + 1
+      previous.hyp.names.push(...hyp.names)
+    } else groups.push({ first: start + offset + 1, last: start + offset + 1, hyp: { ...hyp, names: [...hyp.names] } })
+  }
+  if (range && start >= hyps.length) return [`Context: ${hyps.length} hypothesis(es).`,
+    `Requested hypotheses ${range.start}-${range.end} are outside this context.`]
+  return [`Context: ${hyps.length} hypothesis(es).`, ...groups.map(({ first, last, hyp }) =>
+    `[${first === last ? first : `${first}-${last}`}] ${hypothesis(hyp)}`),
+  ...range && (start > 0 || end < hyps.length) ? [`Showing hypotheses ${range.start}-${Math.min(end, hyps.length)} only.`] : []]
+}
+
+function finalEnvironment(state: RocqProofState, view: RocqTrialView): string[] {
+  if (state.proof === null) return ['No active proof.']
+  const goals = [...entries(state).values()]
+  if (goals.length === 0) return ['Proof is open with no remaining goals.']
+  const count = (group: Group): number => goals.filter(entry => category(entry) === group).length
+  const lines = [`Remaining goals: ${goals.length} (active: ${count('goals')}; unfocused: ${count('unfocusedGoals')}; ` +
+    `shelved: ${count('shelvedGoals')}; given-up: ${count('givenUpGoals')}).`]
+  if (view.steps) return lines
+  const selected = goals[view.goal - 1]
+  if (!selected) return [...lines, `Goal ${view.goal} is unavailable; select goal between 1 and ${goals.length}.`]
+  return [...lines, `Goal ${view.goal}/${goals.length} (${LABELS[category(selected)].toLowerCase()}):`,
+    ...view.hypotheses ? ['Conclusion omitted while paging hypotheses.'] : [`⊢ ${selected.goal.goal}`],
+    ...compactContext(selected.goal, view.hypotheses)]
+}
+
+function compactGoalChanges(before: RocqGoal, after: RocqGoal, printGoal: (text: string) => string): string[] {
+  const old = new Map(expanded(before).hypotheses.map(hyp => [hyp.names.join(''), hyp]))
+  const next = new Map(expanded(after).hypotheses.map(hyp => [hyp.names.join(''), hyp]))
+  const lines: string[] = []
+  for (const [name, hyp] of old) {
+    const value = next.get(name)
+    if (!value) lines.push(`- Hypothesis ${name}`)
+    else if (value.type !== hyp.type || value.body !== hyp.body) lines.push(`Hypothesis ${hypothesis(value)}`)
+  }
+  for (const [name, hyp] of next) if (!old.has(name)) lines.push(`+ Hypothesis ${hypothesis(hyp)}`)
+  if (before.goal !== after.goal) lines.push(printGoal(after.goal))
+  return lines
+}
+
+function compactChanges(before: RocqProofState, after: RocqProofState, delta: RocqDelta,
+  printGoal: (text: string) => string): string[] {
+  const old = entries(before), next = entries(after)
+  const lines: string[] = []
+  if (delta.proofOpened) lines.push('Proof opened.')
+  const oldSingle = old.size === 1 ? [...old.values()][0] : undefined
+  const nextSingle = next.size === 1 ? [...next.values()][0] : undefined
+  if (oldSingle && nextSingle) {
+    lines.push(...compactGoalChanges(oldSingle.goal, nextSingle.goal, printGoal))
+  } else {
+    if (delta.removed.length) lines.push(`Removed ${delta.removed.length} goal(s).`)
+    const known = new Set([...old.values()].flatMap(entry => entry.goal.hypotheses.map(hypothesis)))
+    for (const goal of delta.added) {
+      lines.push(printGoal(goal.goal))
+      for (const hyp of expanded(goal).hypotheses) {
+        const text = hypothesis(hyp)
+        if (!known.has(text)) lines.push(`+ Hypothesis ${text}`)
+        known.add(text)
+      }
+    }
+    for (const update of delta.updated) {
+      const previous = requireEntry(old, update.id), current = requireEntry(next, update.id)
+      lines.push(...compactGoalChanges(previous.goal, current.goal, printGoal))
+    }
+  }
+  if (delta.proofClosed) lines.push('Proof closed.')
+  return lines.length ? lines : ['No goal or hypothesis changes; order or focus may have changed.']
+}
+
 /**
- * Render candidate-local diagnostics, deltas, remaining goals, and execution time.
+ * Render the final proof environment and optional candidate-sentence changes within one report budget.
  * @param response - Validated trial response.
- * @returns A report that distinguishes prefix failures from rejected candidates.
+ * @param view - Resolved goal, local-hypothesis interval, and optional candidate-sentence interval.
+ * @param maxReportChars - Complete report limit in Unicode characters, at least 512.
+ * @returns Bounded state, diagnostics and selected deltas, without unselected intermediate states; truncation is explicit.
  * @throws If the candidate deltas disagree with the last trusted state.
  */
-export function renderTrial(response: RocqTrialResponse): string {
+export function renderTrial(response: RocqTrialResponse, view: RocqTrialView, maxReportChars: number): string {
   const prefixFailed = response.status === 'error' && response.error.phase === 'prefix'
-  const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : 'Candidate trial; source edits were not applied.', '',
-    prefixFailed ? 'Last valid prefix state:' : 'Initial state:', ...stateLines(response.initialState), '']
+  const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : 'Candidate trial; source edits were not applied.']
+  const current = response.status === 'ok' ? response.state : response.lastSuccessfulState
+  const selectedGoal = [...entries(current).values()][view.goal - 1]
+  const contextPrefix = !view.steps && !view.hypotheses && selectedGoal
+    ? ['In environment', ...selectedGoal.goal.hypotheses.map(hypothesis), ''].join('\n') : null
+  const diagnostic = (message: string): string => {
+    const text = diagnosticText(message)
+    return contextPrefix && text.startsWith(contextPrefix)
+      ? text.slice(contextPrefix.length) + '\n(Local hypotheses shown in the final environment.)' : text
+  }
+  const printedGoals = new Map<string, string>()
+  let traceStep = 0
+  const printGoal = (text: string): string => {
+    const reference = printedGoals.get(text)
+    if (reference) return `Goal: same as ${reference}.`
+    printedGoals.set(text, `step ${traceStep}`)
+    return `Goal: ${text}`
+  }
   let previous = response.initialState
-  for (const record of response.changes) {
+  let executed = 0
+  const trace: string[] = []
+  const notes = new Set<string>()
+  for (const [offset, record] of response.changes.entries()) {
     if (record.status === 'error') break
     const after = applyDelta(previous, record.delta)
-    lines.push(`Executed: ${record.sentence.text}`, ...changesLines(previous, after, record.delta),
-      ...record.diagnostics.map(item => `${item.severity}: ${diagnosticText(item.message)}`), '')
+    const index = offset + 1
+    if (view.steps && index >= view.steps.start && index <= view.steps.end) {
+      traceStep = index
+      trace.push(`[${index}] ${record.sentence.text}`, ...compactChanges(previous, after, record.delta, printGoal))
+    }
+    for (const item of record.diagnostics) {
+      if (item.severity === 'warning' || item.severity === 'error') notes.add(`${item.severity}: ${diagnosticText(item.message)}`)
+    }
+    executed++
     previous = after
   }
-  const current = response.status === 'ok' ? response.state : response.lastSuccessfulState
   if (observable(previous) !== observable(current)) throw new Error('Trial deltas do not reconstruct the last valid state.')
+  if (!prefixFailed) lines.push(`Candidate ${response.status === 'ok' ? 'accepted' : 'rejected'}; executed ${executed} sentence(s).`)
   if (response.status === 'error') {
     const failure = response.error
     const location = failure.details.sentence?.range.start ?? failure.details.range?.start
@@ -245,11 +366,20 @@ export function renderTrial(response: RocqTrialResponse): string {
       lines.push(`${prefixFailed ? 'Prefix' : 'Candidate'} failed at line ${line}, column ${column}.`)
     }
     if (failure.details.sentence) lines.push(`Execution failed: ${failure.details.sentence.text}`)
-    lines.push(`Error: ${diagnosticText(failure.message)}`,
-      ...(failure.details.diagnostics ?? []).map(item => `${item.severity}: ${diagnosticText(item.message)}`), '')
+    lines.push(`Error: ${diagnostic(failure.message)}`,
+      ...(failure.details.diagnostics ?? []).map(item => `${item.severity}: ${diagnostic(item.message)}`))
   }
-  lines.push(response.status === 'ok' ? 'State after candidate:' : 'Last valid state before error:', ...stateLines(current), '',
-    `Elapsed: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
-    'Prover state discarded. Source is unchanged; apply chosen edits separately. Final compilation is still required.')
-  return lines.join('\n').trim()
+  lines.push(response.status === 'ok' ? 'State after candidate:' : 'Last valid state before error:',
+    ...finalEnvironment(current, view), ...notes)
+  if (view.steps) lines.push(`Candidate steps ${view.steps.start}-${view.steps.end}:`,
+    ...trace.length ? trace : ['No successful candidate sentences were reached in this interval.'])
+  const footer = ['Source unchanged; prover state discarded. Apply chosen edits and compile.',
+    `Elapsed: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; ` +
+    `candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
+    'Select goal=N, hypotheses={start,end}, or steps={start,end} for focused feedback.'].join('\n')
+  const body = lines.join('\n').trim()
+  const characters = Array.from(body)
+  const available = maxReportChars - footer.length - 1
+  const marker = '\n[Report truncated; narrow hypotheses/steps or select another goal.]'
+  return (characters.length <= available ? body : characters.slice(0, available - marker.length).join('') + marker) + '\n' + footer
 }
