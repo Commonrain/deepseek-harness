@@ -51,6 +51,16 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 只有最后一条命令会调用模型。`--cases` 接受多个相对 benchmarks 的完整路径或唯一目录名。默认运行两组；可用 `--variants native` 或 `--variants tools` 选择一组。设置 `PVBENCH_CONFIG` 可指定修改后的 JSON 配置；默认每容器 8 CPU、16 GiB 内存、agent 时限 3600 秒，每组重复三次。每题每组每次重复使用独立的工作区和状态目录。结果位于 `Evaluation/runs/pvbench/`；token 统计仅包含 DeepSeek API 请求。
 
+使用 `--jobs` 可在同一条命令、同一个结果目录中并行运行：
+
+```sh
+./Evaluation/run_pvbench.sh \
+  --cases Algorithms/longest_increasing_subsequence Algorithms/modular_mul Algorithms/bubble_sort \
+  --variants native tools --repeats 1 --max-seconds 3600 --jobs 6
+```
+
+这会同时运行最多六路独立尝试，覆盖三题的两个组。CoqStoq 使用相同选项，例如 `python3 Evaluation/run.py run --ids 5918 4638 --repeats 3 --jobs 4`。每个选中题目只准备和预检一次，全部通过后再启动 agent。一个任务从 Docker 配置、执行、评分到清理结束都占用并行名额；排队和配环境不计入 `agent_seconds`。CPU、内存和 PID 限制仍按每个容器独立计算，并行任务会分别占用资源。一次运行固定使用已检查的镜像 ID，仅由协调线程在任务完成后更新总报告，报告行保持请求顺序。单次尝试的基础设施错误会被记录，其余尝试继续，队列结束后命令以非零状态退出。Ctrl+C 会停止派发新任务、取消排队任务，等待活动容器清理并保留已记录结果；已经启动的中断尝试标记为 `cancelled`，未启动的尝试不生成结果记录。中断时若没有完整记录，耗时或 API 总用量保持未知。
+
 适配器从 `VC_Correct` 提取必须完成的目标，再减去固定 `proof_auto` 已提供的声明。它重新生成空白证明槽，不复制参考证明正文、人工 Ltac/Tactic Notation、辅助证明引理、拆分目标的证明脚本或手工证明注释。生成目标及其拆分目标的定义仍然保留。仅提供显式工程依赖、题面、C 程序、带注释 C 和固定 QCP 库。固定的 `spec_lib`、`helper_lib`、`proof_lib`、策略库及 QCP 自动结果仍是受信任的 benchmark 输入。
 
 在题目中运行 `bash check.sh --partial` 获取中间反馈；仅此模式允许尚未填完的 admitted 槽。`bash check.sh` 和最终离线评分要求全部剩余槽完成、固定文件及陈述不变、全新编译所有题目模块和 `goal_check`，并对提交和检查模块运行 `coqchk`。忽略候选遗留的编译产物。允许在槽内编写局部 tactic 和 `assert`；拒绝新增顶层声明或绕过检查。预检在 agent 计时前构建本地依赖，供直接运行 `coqc` 和 `rocq_inspect` 使用。此协议按必须完成的剩余义务计数，不把人工答案里的每个辅助引理都算成题目。
@@ -58,7 +68,7 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 <a id="configuration"></a>
 ## 配置
 
-通过被忽略的 `config.local.json` 修改 [config.example.json](config.example.json) 中的设置。CLI 可覆盖 `ids`、`cases`、`repeats`、`max_seconds` 和 `variants`。环境变量 `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`STRATA_BASE_URL` 和 `STRATA_MODEL` 覆盖对应 JSON 字段。官方 DeepSeek Chat Completions 地址会规范化为同一服务的 `/anthropic` Messages 根地址；自定义服务必须支持 Messages。不挂载个人 DSH 设置、凭据存储或宿主主目录。
+通过被忽略的 `config.local.json` 修改 [config.example.json](config.example.json) 中的设置。CLI 可覆盖 `ids`、`cases`、`repeats`、`jobs`、`max_seconds` 和 `variants`。环境变量 `DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`、`STRATA_BASE_URL` 和 `STRATA_MODEL` 覆盖对应 JSON 字段。官方 DeepSeek Chat Completions 地址会规范化为同一服务的 `/anthropic` Messages 根地址；自定义服务必须支持 Messages。不挂载个人 DSH 设置、凭据存储或宿主主目录。
 
 | 字段 | 含义 |
 |---|---|
@@ -67,6 +77,7 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 | `opam_switch` | 准备阶段使用并复制进镜像的现有 switch；修改后需要重新构建 |
 | `split`, `ids` | `test`、`validation` 或 `cutoff`；ID 是从零开始的 CoqStoq 定理索引 |
 | `repeats`, `variants` | 每题每组的独立重复次数；选择 `native`、`tools` 或两者 |
+| `jobs` | 跨题目、组别和重复次数的最大并行尝试数；正整数，默认 1 |
 | `max_seconds` | 每次尝试的时限，从启动 agent 进程前一刻开始计算 |
 | `setup_seconds`, `grade_seconds` | 独立的准备阶段 watchdog 和离线评分时限 |
 | `npm_version`, `image`, `base_image` | 固定对照版本、生成的镜像标签，以及兼容 Debian 的 Node 24+ 基础镜像 |
@@ -90,7 +101,7 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 | 文件 | 内容 |
 |---|---|
-| `summary.json`, `summary.csv` | 每题每组的成功次数、尝试次数、错误次数、成功率和平均 agent 耗时 |
+| `summary.json`, `summary.csv` | 每题每组的成功次数、尝试次数、错误次数、取消次数、成功率和平均 agent 耗时 |
 | `attempts.csv` | 每次尝试的结果、agent 耗时、超时标记、API token 分类和日志位置 |
 | `result.json`, `usage.json`, `grade.json` | 尝试状态、完整或部分用量统计，以及离线证明判定 |
 | `events.jsonl`, `agent.stderr.log` | DSH JSON 输出，包括其发出的思考、工具事件，以及诊断信息 |
@@ -105,7 +116,7 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 `cache_hit_read_tokens` 表示 API 缓存命中输入；`cache_miss_read_tokens` 表示 API 未命中输入；`write_tokens` 表示 API 生成输出，包含服务端归入输出的思考 token。`cache_creation_input_tokens` 是服务端提供时单独记录的输入缓存创建计数。思考不会重复相加。本地模型请求保留日志，但排除在所有 API 总量之外。累计 SSE 用量更新按请求合并，不将每个增量重复相加。
 
-用量不完整时精确总量为 `null`，不会估算为零。`reported_totals` 保留已观测下界；`usage_complete=false` 表示流中断、字段缺失或请求未结束。客户端断开后，转发服务继续读取上游响应；有时限的容器停止仍可能导致用量不完整。不完整的汇总用量明确表示已观测总量。`success_rate` 为成功次数除以产生记录的全部请求尝试次数，包含基础设施错误，错误次数也单独列出。
+用量不完整时精确总量为 `null`，不会估算为零。`reported_totals` 保留已观测下界；`usage_complete=false` 表示流中断、字段缺失或请求未结束。客户端断开后，转发服务继续读取上游响应；有时限的容器停止仍可能导致用量不完整。不完整的汇总用量明确表示已观测总量。`success_rate` 为成功次数除以产生记录的全部请求尝试次数，包含基础设施错误和取消尝试，两者也分别计数。
 
 两组使用 DSH 已安装的重试插件重跑失败的模型步骤；转发服务不会拼接或重放部分响应。HTTP 或 SSE 流被截断时，即使 HTTP 状态为 200，也会记录为请求失败。非超时的 agent 非零退出记为 `error`，除非已保存的证明独立通过；无论哪种情况，`agent_error` 都保留退出异常。
 

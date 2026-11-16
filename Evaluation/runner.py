@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import secrets
 import shutil
 import subprocess
 import time
+from threading import Event
 from urllib.parse import urlsplit
 import uuid
 
@@ -19,12 +21,38 @@ from telemetry import summarize
 from logs import export_transcript
 
 
+class EvaluationCancelled(RuntimeError):
+    """Cooperative cancellation before another operation or while waiting on an owned process."""
+
+
+def check_cancelled(stop: Event | None) -> None:
+    if stop is not None and stop.is_set():
+        raise EvaluationCancelled("Evaluation interrupted; this attempt was stopped.")
+
+
+def wait_process(process: subprocess.Popen, seconds: float, stop: Event | None) -> int:
+    """Wait within the watchdog while allowing the caller's finally block to clean up on cancellation."""
+    if stop is None:
+        return process.wait(timeout=seconds)
+    deadline = time.monotonic() + seconds
+    while True:
+        check_cancelled(stop)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, seconds)
+        try:
+            return process.wait(timeout=min(0.2, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+
+
 def image_file(config: dict, name: str) -> str:
     return docker("run", "--rm", "--network", "none", "--entrypoint", "cat", config["image"],
                   "/opt/evaluation/" + name).stdout
 
 
-def verify_job(config: dict, inputs: Path, workspace: Path, result: Path, mode: str) -> int:
+def verify_job(config: dict, inputs: Path, workspace: Path, result: Path, mode: str, stop: Event | None = None) -> int:
+    check_cancelled(stop)
     name = "dsh-eval-check-" + uuid.uuid4().hex[:16]
     verifier = DATASETS[config["dataset"]].verification_command(mode, config["grade_seconds"])
     argv = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cap-drop", "ALL",
@@ -34,7 +62,7 @@ def verify_job(config: dict, inputs: Path, workspace: Path, result: Path, mode: 
     with (result / f"{mode}.log").open("w") as log:
         process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT)
         try:
-            return process.wait(timeout=config["setup_seconds"] if mode == "preflight" else config["grade_seconds"])
+            return wait_process(process, config["setup_seconds"] if mode == "preflight" else config["grade_seconds"], stop)
         finally:
             docker_remove(name)
             if process.poll() is None:
@@ -46,7 +74,8 @@ def docker_remove(name: str) -> None:
 
 
 def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, variant: str,
-                templates: list, probe=False) -> dict:
+                templates: list, probe=False, stop: Event | None = None) -> dict:
+    check_cancelled(stop)
     attempt.mkdir(parents=True)
     for directory in ("workspace", "state", "api", "config", "relay-config"):
         (attempt / directory).mkdir()
@@ -83,6 +112,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
         env["DEEPSEEK_API_KEY"] = "isolation-probe-no-api-call"
     created_network = False
     try:
+        check_cancelled(stop)
         docker("network", "create", "--internal", network)
         created_network = True
         # Host networking is confined to a credential-protected, local-model-only relay.
@@ -100,6 +130,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
             deadline = time.monotonic() + 30
             ready = attempt / "api/local-ready.json"
             while not ready.exists():
+                check_cancelled(stop)
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Host local-model relay did not become ready")
                 time.sleep(0.1)
@@ -107,6 +138,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
             settings["local_url"] = f"http://host.docker.internal:{port}/local/v1"
             write_json(attempt / "relay-config/settings.json", settings)
             env["STRATA_API_KEY"] = token
+        check_cancelled(stop)
         docker("run", "-d", "--name", relay, "--network", "bridge", "--add-host", "host.docker.internal:host-gateway",
                "--cap-drop", "ALL", "--user", f"{os.getuid()}:{os.getgid()}", *limits(config),
                "--env", "DEEPSEEK_API_KEY", "--env", "STRATA_API_KEY", "--env", "HTTP_PROXY", "--env", "HTTPS_PROXY",
@@ -118,6 +150,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
         ip = info["NetworkSettings"]["Networks"][network]["IPAddress"]
         deadline = time.monotonic() + 30
         while True:
+            check_cancelled(stop)
             try:
                 docker("exec", relay, "python3", "-c",
                        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=1).read()")
@@ -134,10 +167,11 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
                 "--env", f"DEEPSEEK_API_KEY={token}", "--env", f"STRATA_API_KEY={token}",
                 "--env", "DSH_TELEMETRY_DISABLED=1", *mount(attempt / "workspace", "/work"),
                 *mount(attempt / "state", "/state"), *mount(attempt / "config", "/config", True), config["image"]]
+        check_cancelled(stop)
         with (attempt / "events.jsonl").open("w") as stdout, (attempt / "agent.stderr.log").open("w") as stderr:
             process = subprocess.Popen(argv, stdout=stdout, stderr=stderr)
             try:
-                code = process.wait(timeout=config["setup_seconds"] + config["max_seconds"] + 20)
+                code = wait_process(process, config["setup_seconds"] + config["max_seconds"] + 20, stop)
             finally:
                 docker_remove(agent)
                 if process.poll() is None:
@@ -151,8 +185,10 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
             if result.get("running", True):
                 raise RuntimeError("Agent did not finish normally; see agent.stderr.log")
             result["container_exit_code"] = code
-            verify_job(config, inputs, attempt / "workspace", attempt, "grade")
+            verify_job(config, inputs, attempt / "workspace", attempt, "grade", stop)
             result.update(json.loads((attempt / "grade.json").read_text()))
+    except EvaluationCancelled as error:
+        result.update(status="cancelled", error=str(error))
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
         result.update(status="error", error=str(error))
     finally:
@@ -181,7 +217,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
 def classify_result(result: dict) -> None:
     """Keep proof verdicts while distinguishing agent exits from unsuccessful proofs."""
     result["agent_error"] = not result["agent_timeout"] and result.get("agent_exit_code") not in (None, 0)
-    if result["status"] != "pass" and (result["agent_error"] or (
+    if result["status"] not in ("pass", "cancelled") and (result["agent_error"] or (
             result["usage"]["requests_started"] == 0 and not result["agent_timeout"])):
         result.update(status="error", error="Agent/API failure; inspect agent.stderr.log and api/calls.jsonl")
 
@@ -202,32 +238,62 @@ def report(root: Path, results: list[dict]) -> None:
         successes = sum(r["status"] == "pass" for r in group)
         elapsed = [r["agent_seconds"] for r in group if r["agent_seconds"] is not None]
         summary.append({"id": theorem_id, "variant": variant, "attempts": len(group), "successes": successes,
-                        "errors": sum(r["status"] == "error" for r in group), "success_rate": successes / len(group),
+                        "errors": sum(r["status"] == "error" for r in group),
+                        "cancelled": sum(r["status"] == "cancelled" for r in group), "success_rate": successes / len(group),
                         "mean_agent_seconds": sum(elapsed) / len(elapsed) if elapsed else None,
                         "api_usage_complete": all(r["usage"]["usage_complete"] for r in group),
                         "reported_api_totals": {k: sum(r["usage"]["reported_totals"][k] for r in group) for k in keys}})
     write_json(root / "summary.json", summary)
     with (root / "summary.csv").open("w", newline="") as handle:
-        fields = ["id", "variant", "attempts", "successes", "errors", "success_rate", "mean_agent_seconds", "api_usage_complete"]
+        fields = ["id", "variant", "attempts", "successes", "errors", "cancelled", "success_rate", "mean_agent_seconds", "api_usage_complete"]
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(summary)
 
 
-def run(config: dict, probe=False) -> Path:
+def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, variant: str,
+                repeat: int, templates: list, probe: bool, stop: Event) -> dict:
+    """Record one admitted attempt, including failures before its Docker setup completes."""
+    try:
+        result = run_attempt(config, inputs, metadata, attempt, variant, templates, probe=probe, stop=stop)
+    except Exception as error:
+        attempt.mkdir(parents=True, exist_ok=True)
+        result = {"id": metadata["id"], "variant": variant, "dataset": config["dataset"],
+                  "split": metadata.get("split", config["split"]), "attempt": str(attempt),
+                  "status": "cancelled" if isinstance(error, EvaluationCancelled) else "error",
+                  "agent_seconds": None, "agent_timeout": False, "error": f"{type(error).__name__}: {error}",
+                  "usage": summarize(attempt / "api/calls.jsonl")}
+        write_json(attempt / "usage.json", result["usage"])
+    result["repeat"] = repeat
+    write_json(attempt / "result.json", result)
+    return result
+
+
+def run(config: dict, probe=False, stop: Event | None = None) -> Path:
+    """Prepare each case once, then bound independent attempts and serialize incremental reports.
+
+    Ctrl+C or a supplied stop event stops admission and waits for active Docker cleanup.
+    Unstarted attempts have no result record; cancelled started attempts remain in summaries.
+    """
     if os.getuid() == 0:
         raise ValueError("Run the orchestrator as a non-root user with Docker access")
     if not probe and not os.environ.get("DEEPSEEK_API_KEY"):
         raise ValueError("Export DEEPSEEK_API_KEY before starting evaluation")
+    stop = Event() if stop is None else stop
+    check_cancelled(stop)
     root = (REPO / config["output"] / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])).resolve()
     root.mkdir(parents=True)
     root.chmod(0o700)
     write_json(root / "config.json", config)
-    write_json(root / "image.json", json.loads(docker("image", "inspect", config["image"]).stdout)[0]["Id"])
-    (root / "versions.json").write_text(image_file(config, "versions.json"))
-    templates = json.loads(image_file(config, "tools-template.json"))
-    results = []
+    image = json.loads(docker("image", "inspect", config["image"]).stdout)[0]["Id"]
+    write_json(root / "image.json", image)
+    runtime = {**config, "image": image}
+    (root / "versions.json").write_text(image_file(runtime, "versions.json"))
+    templates = json.loads(image_file(runtime, "tools-template.json"))
+    print(f"Results: {root}", flush=True)
+    prepared = []
     for theorem_id in ([0] if probe else (config["cases"] if config["dataset"] == "pvbench" else config["ids"])):
+        check_cancelled(stop)
         inputs = root / f"inputs/{theorem_id}"
         if probe:
             inputs.mkdir(parents=True)
@@ -235,20 +301,68 @@ def run(config: dict, probe=False) -> Path:
             metadata = {"id": 0, "compile_args": [], "target": "Probe.v", "check_command": ["coqc", "Probe.v"]}
         else:
             print(f"Preparing {config['dataset']}:{theorem_id} (agent timer has not started)", flush=True)
-            metadata = DATASETS[config["dataset"]].prepare(config, theorem_id, inputs)
-            if verify_job(config, inputs, inputs / "workspace", inputs, "preflight"):
+            metadata = DATASETS[config["dataset"]].prepare(runtime, theorem_id, inputs)
+            if verify_job(runtime, inputs, inputs / "workspace", inputs, "preflight", stop):
                 raise RuntimeError(f"Compiler preflight failed: {inputs / 'preflight.log'}")
-        for repeat in range(1, (1 if probe else config["repeats"]) + 1):
-            for variant in config["variants"]:
-                attempt = root / f"{theorem_id}/{variant}/{repeat:03d}"
-                print(f"Starting id={theorem_id} variant={variant} repeat={repeat}: {attempt}", flush=True)
-                result = run_attempt(config, inputs, metadata, attempt, variant, templates, probe=probe)
-                result["repeat"] = repeat
-                write_json(attempt / "result.json", result)
-                results.append(result)
-                report(root, results)
-                print(f"{result['status']} agent_seconds={result['agent_seconds']} usage_complete={result['usage']['usage_complete']}", flush=True)
-    print(f"Results: {root}", flush=True)
-    if any(result["status"] == "error" for result in results):
+        prepared.append((theorem_id, inputs, metadata))
+    jobs = [(theorem_id, inputs, metadata, repeat, variant)
+            for theorem_id, inputs, metadata in prepared
+            for repeat in range(1, (1 if probe else config["repeats"]) + 1)
+            for variant in config["variants"]]
+    print(f"Running {len(jobs)} attempt(s) with jobs={config['jobs']}", flush=True)
+    executor = ThreadPoolExecutor(max_workers=config["jobs"], thread_name_prefix="evaluation")
+    admitted = {}
+    pending = {}
+    results = {}
+    iterator = iter(enumerate(jobs))
+
+    def admit() -> bool:
+        check_cancelled(stop)
+        item = next(iterator, None)
+        if item is None:
+            return False
+        index, (theorem_id, inputs, metadata, repeat, variant) = item
+        attempt = root / f"{theorem_id}/{variant}/{repeat:03d}"
+        print(f"Starting id={theorem_id} variant={variant} repeat={repeat}: {attempt}", flush=True)
+        future = executor.submit(attempt_job, runtime, inputs, metadata, attempt, variant, repeat, templates, probe, stop)
+        admitted[future] = index
+        pending[future] = index
+        return True
+
+    def publish(future) -> None:
+        index = admitted[future]
+        if future.cancelled() or index in results:
+            return
+        result = future.result()
+        results[index] = result
+        report(root, [results[index] for index in sorted(results)])
+        print(f"[{len(results)}/{len(jobs)}] id={result['id']} variant={result['variant']} repeat={result['repeat']} "
+              f"{result['status']} agent_seconds={result['agent_seconds']} usage_complete={result['usage']['usage_complete']}", flush=True)
+
+    try:
+        for _ in range(min(config["jobs"], len(jobs))):
+            admit()
+        while pending:
+            check_cancelled(stop)
+            finished, _ = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+            for future in sorted(finished, key=lambda future: pending[future]):
+                publish(future)
+                del pending[future]
+            for _ in finished:
+                if not admit():
+                    break
+    except BaseException:
+        stop.set()
+        raise
+    finally:
+        for future in pending:
+            future.cancel()
+        executor.shutdown(wait=True, cancel_futures=True)
+        for future in sorted(admitted, key=lambda future: admitted[future]):
+            publish(future)
+        if not results:
+            report(root, [])
+        print(f"Results: {root} ({len(results)}/{len(jobs)} attempt(s) recorded)", flush=True)
+    if any(result["status"] == "error" for result in results.values()):
         raise RuntimeError(f"Evaluation infrastructure/agent errors occurred; inspect per-attempt logs in {root}")
     return root

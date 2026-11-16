@@ -9,6 +9,7 @@
     1
   ],
   "repeats": 3,
+  "jobs": 1,
   "variants": [
     "native",
     "tools"

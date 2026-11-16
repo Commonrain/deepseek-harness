@@ -17,11 +17,12 @@ def main():
     parser.add_argument("--ids", type=int, nargs="+")
     parser.add_argument("--cases", nargs="+", help="PV-bench relative case paths or unique problem names")
     parser.add_argument("--repeats", type=int)
+    parser.add_argument("--jobs", type=int, help="Maximum concurrent attempts, including setup and grading (configuration default: 1)")
     parser.add_argument("--max-seconds", type=int)
     parser.add_argument("--variants", choices=["native", "tools"], nargs="+")
     parser.add_argument("--dependencies-from", type=Path, help="Reuse node_modules from a checkout with an identical lockfile")
     args = parser.parse_args()
-    config = load_config(args.config, {k: getattr(args, k) for k in ("ids", "cases", "repeats", "max_seconds", "variants")})
+    config = load_config(args.config, {k: getattr(args, k) for k in ("ids", "cases", "repeats", "jobs", "max_seconds", "variants")})
     if args.action == "build":
         from build import build
         build(config, args.dependencies_from)
@@ -41,6 +42,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("Evaluation interrupted; active attempts were stopped and completed results were retained.", file=sys.stderr)
+        raise SystemExit(130)
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         print(f"Evaluation error: {error}", file=sys.stderr)
         raise SystemExit(1)

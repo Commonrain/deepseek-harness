@@ -51,6 +51,16 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 Only the last command calls models. `--cases` accepts multiple full benchmark-relative paths or unique directory names. Both groups run by default; use `--variants native` or `--variants tools` for one. Set `PVBENCH_CONFIG` to an edited JSON configuration; defaults are 8 CPUs, 16 GiB RAM, a 3600-second agent deadline, and three repetitions per group. Each task/variant/repetition receives a fresh workspace and state directory. Results go under `Evaluation/runs/pvbench/`; token counters include DeepSeek API requests only.
 
+Use `--jobs` to run attempts in parallel within one command and one results directory:
+
+```sh
+./Evaluation/run_pvbench.sh \
+  --cases Algorithms/longest_increasing_subsequence Algorithms/modular_mul Algorithms/bubble_sort \
+  --variants native tools --repeats 1 --max-seconds 3600 --jobs 6
+```
+
+This starts up to six independent attempts, covering both groups for three cases. CoqStoq uses the same option, for example `python3 Evaluation/run.py run --ids 5918 4638 --repeats 3 --jobs 4`. Each selected case is prepared and preflighted once before any agent starts. A job retains its slot through Docker setup, execution, grading and cleanup; queueing and setup stay outside `agent_seconds`. CPU, memory and PID limits remain per container and apply independently to concurrent jobs. The run pins its inspected image ID, and only the coordinator updates combined reports as attempts finish; report rows keep the requested order. One attempt's infrastructure failure is recorded while other attempts continue; the command exits nonzero after the queue finishes. Ctrl+C stops admission, cancels queued work, waits for active container cleanup and preserves recorded results; interrupted started attempts have status `cancelled`, while unstarted attempts have no result record. An interrupted duration or API total remains unknown when no complete record is available.
+
 The adapter derives required residual statements from `VC_Correct` after subtracting fixed `proof_auto` declarations. It generates blank proof slots without copying reference proof bodies, custom Ltac/Tactic Notation, auxiliary proof lemmas, split-goal proof scripts, or manual proof comments. Definitions of generated goals and their split goals remain available. Only explicit project dependencies, the problem, C solution, annotated C, and fixed QCP libraries are supplied. Fixed `spec_lib`, `helper_lib`, `proof_lib`, strategy libraries, and QCP automatic results remain trusted benchmark inputs.
 
 Run `bash check.sh --partial` inside the task for intermediate feedback; admitted slots are allowed only in that mode. `bash check.sh` and final offline grading require every residual slot to be completed, unchanged fixed files and statements, fresh compilation of all task modules and `goal_check`, and `coqchk` on submitted/check modules. Candidate compiler artifacts are ignored. User-written local tactics and `assert` inside slots are allowed; new top-level declarations and checking bypasses are rejected. Preflight builds local dependencies before the agent timer starts, so direct `coqc` and `rocq_inspect` can use them. This protocol counts required residual obligations, rather than every helper lemma in the human answer.
@@ -58,7 +68,7 @@ Run `bash check.sh --partial` inside the task for intermediate feedback; admitte
 <a id="configuration"></a>
 ## Configuration
 
-Edit [config.example.json](config.example.json) through your ignored `config.local.json`. CLI overrides apply to `ids`, `cases`, `repeats`, `max_seconds`, and `variants`. Environment variables `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL`, `STRATA_BASE_URL`, and `STRATA_MODEL` override the corresponding JSON fields. Official DeepSeek Chat Completions URLs are normalized to the same provider's `/anthropic` Messages root; custom endpoints must support Messages. No personal DSH settings, credentials store, or host home is mounted.
+Edit [config.example.json](config.example.json) through your ignored `config.local.json`. CLI overrides apply to `ids`, `cases`, `repeats`, `jobs`, `max_seconds`, and `variants`. Environment variables `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL`, `STRATA_BASE_URL`, and `STRATA_MODEL` override the corresponding JSON fields. Official DeepSeek Chat Completions URLs are normalized to the same provider's `/anthropic` Messages root; custom endpoints must support Messages. No personal DSH settings, credentials store, or host home is mounted.
 
 | Fields | Meaning |
 |---|---|
@@ -67,6 +77,7 @@ Edit [config.example.json](config.example.json) through your ignored `config.loc
 | `opam_switch` | Existing switch used for preparation and copied into the image; rebuild after changing it |
 | `split`, `ids` | `test`, `validation`, or `cutoff`; IDs are zero-based CoqStoq theorem indices |
 | `repeats`, `variants` | Independent repetitions per theorem and group; choose `native`, `tools`, or both |
+| `jobs` | Maximum concurrent attempts across cases, groups and repetitions; positive integer, default 1 |
 | `max_seconds` | Per-attempt deadline measured immediately before launching the agent process |
 | `setup_seconds`, `grade_seconds` | Separate setup watchdog and offline grading deadline |
 | `npm_version`, `image`, `base_image` | Fixed baseline release, resulting image tag, and Node 24+ Debian-compatible base image |
@@ -90,7 +101,7 @@ Each invocation creates a unique run directory. Existing results are never overw
 
 | Artifact | Contents |
 |---|---|
-| `summary.json`, `summary.csv` | Per-theorem/group successes, attempts, errors, success rate, and mean agent duration |
+| `summary.json`, `summary.csv` | Per-theorem/group successes, attempts, errors, cancellations, success rate, and mean agent duration |
 | `attempts.csv` | Per-attempt result, agent duration, timeout, API token buckets, and log directory |
 | `result.json`, `usage.json`, `grade.json` | Attempt status, complete/partial usage accounting, and offline proof verdict |
 | `events.jsonl`, `agent.stderr.log` | DSH JSON output, including thinking and tools when emitted, and diagnostics |
@@ -105,7 +116,7 @@ Each invocation creates a unique run directory. Existing results are never overw
 
 `cache_hit_read_tokens` counts cached API input; `cache_miss_read_tokens` counts uncached API input; `write_tokens` counts API-generated output, including reasoning when the provider includes it. `cache_creation_input_tokens` is a separate input-cache creation counter when reported. Reasoning is not added again. Local-model requests are logged but excluded from all API totals. Cumulative SSE usage updates are merged once per request rather than summed across deltas.
 
-Incomplete usage makes exact totals `null`, never an estimated zero. `reported_totals` retains observed lower bounds; `usage_complete=false` marks interrupted streams, missing buckets, or unfinished requests. The relay drains an upstream response after client disconnection; the bounded container shutdown can still leave usage incomplete. Summary totals with incomplete usage are explicitly observed totals. `success_rate` is successes divided by all requested attempts that produced records, including infrastructure errors, which are also counted separately.
+Incomplete usage makes exact totals `null`, never an estimated zero. `reported_totals` retains observed lower bounds; `usage_complete=false` marks interrupted streams, missing buckets, or unfinished requests. The relay drains an upstream response after client disconnection; the bounded container shutdown can still leave usage incomplete. Summary totals with incomplete usage are explicitly observed totals. `success_rate` is successes divided by all requested attempts that produced records, including infrastructure errors and cancellations, which are also counted separately.
 
 Both groups use DSH’s installed retry plugin to repeat failed model steps; the relay never concatenates or replays partial responses. A truncated HTTP or SSE stream is recorded as failed even with HTTP status 200. A nonzero agent exit outside its deadline is an `error` unless the saved proof independently passes; `agent_error` preserves the exit failure in either case.
 
