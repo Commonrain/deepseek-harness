@@ -67,6 +67,8 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 在题目中运行 `bash check.sh --partial` 获取中间反馈；仅此模式允许尚未填完的 admitted 槽。`bash check.sh` 和最终离线评分要求全部剩余槽完成、固定文件及陈述不变、全新编译所有题目模块和 `goal_check`，并对提交和检查模块运行 `coqchk`。忽略候选遗留的编译产物。允许在槽内编写局部 tactic 和 `assert`；拒绝新增顶层声明或绕过检查。预检在 agent 计时前构建本地依赖，供直接运行 `coqc` 和 `rocq_inspect` 使用。此协议按必须完成的剩余义务计数，不把人工答案里的每个辅助引理都算成题目。
 
+[较难题启动脚本](run_pvbench_hard.sh)选择历史上通过但开销较高的六题：石子合并、计数排序、Kruskal、索引队列 Dijkstra、指针矩阵 Floyd 和 Interesting Story。运行 `./Evaluation/run_pvbench_hard.sh`，两组各跑一次，最多同时六路，每路 agent 限时 3600 秒。可追加参数覆盖默认值，例如 `--repeats 3 --jobs 4`；与通用启动脚本一样，`PVBENCH_CONFIG` 用于选择配置。历史运行采用不同的准备协议，其耗时仅用于选题，不作直接性能对照。
+
 <a id="configuration"></a>
 ## 配置
 

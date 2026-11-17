@@ -67,6 +67,8 @@ The adapter derives required residual statements from `VC_Correct` after subtrac
 
 Run `bash check.sh --partial` inside the task for intermediate feedback; admitted slots are allowed only in that mode. `bash check.sh` and final offline grading require every residual slot to be completed, unchanged fixed files and statements, fresh compilation of all task modules and `goal_check`, and `coqchk` on submitted/check modules. Candidate compiler artifacts are ignored. User-written local tactics and `assert` inside slots are allowed; new top-level declarations and checking bypasses are rejected. Preflight builds local dependencies before the agent timer starts, so direct `coqc` and `rocq_inspect` can use them. This protocol counts required residual obligations, rather than every helper lemma in the human answer.
 
+The [hard-case launcher](run_pvbench_hard.sh) selects six historically successful, expensive tasks: merging stones, counting sort, Kruskal, Dijkstra with an index queue, Floyd with matrix pointers, and Interesting Story. Run `./Evaluation/run_pvbench_hard.sh` for both groups once, with at most six concurrent attempts and a 3600-second agent limit. Append options to override defaults, for example `--repeats 3 --jobs 4`; `PVBENCH_CONFIG` selects the configuration as for the general launcher. Historical runs used a different preparation protocol; their timings guide selection, not direct performance comparisons.
+
 <a id="configuration"></a>
 ## Configuration
 
