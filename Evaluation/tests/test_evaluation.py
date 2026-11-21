@@ -99,6 +99,7 @@ class EvaluationTests(unittest.TestCase):
         metadata = {"target": "theories/Example.v", "check_command": ["coqc", "theories/Example.v"]}
         dataset = CoqStoq()
         self.assertEqual(dataset.prompt(metadata, "tools"), dataset.prompt(metadata, "native") + TOOLS_PROMPT)
+        self.assertNotIn("proof_search", dataset.prompt(metadata, "tools"))
 
     def test_config_rejects_invalid_runs_and_urls(self):
         self.assertEqual(messages_endpoint("https://api.deepseek.com/chat/completions"), "https://api.deepseek.com/anthropic")
@@ -124,12 +125,21 @@ class EvaluationTests(unittest.TestCase):
             validate({"model": "other"}, "fixed")
 
     def test_native_patch_has_no_experimental_tools(self):
-        config = load_config(HERE / "config.example.json")
+        config = load_config(HERE / "config.example.json", {"enable_proof_search": True})
         rows = patch(config, "native", [{"insert": [{"id": "tool-proof-search"}]}], [])
         self.assertFalse(any("insert" in row for row in rows))
 
-    def test_parent_and_search_inherit_defaults_unless_limits_are_configured(self):
+    def test_enhanced_patch_hides_local_proof_search_by_default(self):
         config = load_config(HERE / "config.example.json")
+        template = [{"insert": [{"id": "tool-proof-search"}, {"id": "preset-proof-search"}]}]
+        rows = patch(config, "tools", template, [])
+        entries = {entry["id"] for row in rows for entry in row.get("insert", [])}
+        self.assertIn("tool-rocq", entries)
+        self.assertTrue(entries.isdisjoint({"tool-proof-search", "preset-proof-search"}))
+        self.assertFalse(any(row.get("id") == "llm-pi-ai" for row in rows))
+
+    def test_parent_and_search_inherit_defaults_unless_limits_are_configured(self):
+        config = load_config(HERE / "config.example.json", {"enable_proof_search": True})
         template = [{"insert": [
             {"id": "tool-proof-search", "config": {"provider": "strata", "model": "old"}},
             {"id": "preset-proof-search", "config": {"plugins": [

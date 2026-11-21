@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "operation": "try",
+  "status": "ok",
+  "sourceVersion": "md5:ec9d34892e9a5a8d47ed0098d3607fd8",
+  "anchor": {
+    "start": {
+      "line": 3,
+      "column": 3,
+      "byte": 51
+    },
+    "end": {
+      "line": 3,
+      "column": 15,
+      "byte": 63
+    }
+  },
+  "candidateStart": {
+    "line": 4,
+    "column": 1,
+    "byte": 52
+  },
+  "initialState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "forall P : Prop, P -> P",
+          "hypotheses": []
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "state": {
+    "proof": {
+      "goals": [],
+      "unfocusedGoals": [],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "lastSuccessfulState": {
+    "proof": {
+      "goals": [],
+      "unfocusedGoals": [],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "changes": [
+    {
+      "sentence": {
+        "index": 3,
+        "text": "intros P HP.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 1,
+            "byte": 52
+          },
+          "end": {
+            "line": 4,
+            "column": 13,
+            "byte": 64
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "removed": [
+          {
+            "id": 1,
+            "name": null,
+            "goal": "forall P : Prop, P -> P",
+            "hypotheses": [],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [
+            3
+          ],
+          "unfocusedGoals": [
+            3
+          ],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "sentence": {
+        "index": 4,
+        "text": "exact HP.",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 14,
+            "byte": 65
+          },
+          "end": {
+            "line": 4,
+            "column": 23,
+            "byte": 74
+          }
+        }
+      },
+      "status": "ok",
+      "delta": {
+        "proofOpened": false,
+        "proofClosed": false,
+        "added": [],
+        "removed": [
+          {
+            "id": 3,
+            "name": null,
+            "goal": "P",
+            "hypotheses": [
+              {
+                "names": [
+                  "P"
+                ],
+                "type": "Prop",
+                "body": null
+              },
+              {
+                "names": [
+                  "HP"
+                ],
+                "type": "P",
+                "body": null
+              }
+            ],
+            "locations": [
+              "goals",
+              "unfocusedGoals"
+            ]
+          }
+        ],
+        "updated": [],
+        "orderAfter": {
+          "goals": [],
+          "unfocusedGoals": [],
+          "shelvedGoals": [],
+          "givenUpGoals": []
+        }
+      },
+      "diagnostics": []
+    }
+  ],
+  "timing": {
+    "prefixSeconds": 0.02,
+    "candidateSeconds": 0.01,
+    "totalSeconds": 0.03
+  }
+}

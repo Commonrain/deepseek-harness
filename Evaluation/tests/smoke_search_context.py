@@ -85,6 +85,7 @@ def inside():
 
         with running(ThreadingHTTPServer(('127.0.0.1', 0), Upstream)) as upstream:
             config = json.loads(Path(__file__).with_name('config.example.json').read_text())
+            config['enable_proof_search'] = True
             logs = root / 'api'
             logs.mkdir()
             settings = {'token': 'offline', 'variant': 'tools', 'model': config['model'], 'local_model': config['local_model'], 'local_server_output_budget': True,

@@ -9,6 +9,7 @@ let run () =
   let file = ref None and project_root = ref None and project_file = ref None in
   let line = ref 0 and column = ref 0 and changes = ref "none" in
   let no_project = ref false and timeout = ref 60. and max_events = ref 1_000_000 in
+  let expected_version = ref None in
   let coq_args = ref [] and pretty = ref false and trial = ref false in
   let cache_worker = ref false and max_frame_bytes = ref 16_000_000 in
   let set reference value = reference := Some value in
@@ -23,6 +24,7 @@ let run () =
     "--timeout", Arg.Set_float timeout, "SECONDS Wall-clock budget (default 60)";
     "--max-events", Arg.Set_int max_events, "N VsRocq event budget per parse/execution (default 1000000)";
     "--try-stdin", Arg.Set trial, " Read a candidate from stdin; execute before the selected sentence without editing the file";
+    "--expect-source-version", Arg.String (set expected_version), "VERSION Require this source version for a one-shot trial";
     "--cache-worker", Arg.Set cache_worker, " Serve JSON-line trials using a reusable prefix and isolated child processes";
     "--max-frame-bytes", Arg.Set_int max_frame_bytes, "N Maximum cache input frame bytes";
     "--pretty", Arg.Set pretty, " Indent JSON output";
@@ -41,6 +43,8 @@ let run () =
     Errors.raise_error "INVALID_ARGUMENTS" "--timeout and --max-events must be finite and positive.";
   if !cache_worker && (!pretty || not !trial || !max_frame_bytes < 1) then
     Errors.raise_error "INVALID_ARGUMENTS" "--cache-worker requires --try-stdin, a positive frame limit and compact JSON.";
+  if !expected_version <> None && (not !trial || !cache_worker) then
+    Errors.raise_error "INVALID_ARGUMENTS" "--expect-source-version requires a one-shot trial.";
   if !no_project && !project_file <> None then
     Errors.raise_error "INVALID_ARGUMENTS" "--no-project cannot be combined with --project-file.";
   let output = Unix.out_channel_of_descr (Unix.dup Unix.stdout) in
@@ -77,6 +81,7 @@ let run () =
         if not !cache_worker then
           ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = !timeout});
         let source = Source.read file in
+        Source.require_version source !expected_version;
         project_root := Option.map Unix.realpath !project_root;
         project_file := Option.map Unix.realpath !project_file;
         let project = Project.resolve ~source ~root:!project_root ~project_file:!project_file

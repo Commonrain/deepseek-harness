@@ -16,11 +16,14 @@ let read_request ~max_bytes input =
   match read () with
   | None -> None
   | Some text ->
-      let code = try Yojson.Safe.Util.(Yojson.Safe.from_string text |> member "code" |> to_string)
+      let code, version = try
+          let open Yojson.Safe.Util in
+          let request = Yojson.Safe.from_string text in
+          member "code" request |> to_string, member "sourceVersion" request |> to_option to_string
         with Yojson.Json_error _ | Yojson.Safe.Util.Type_error _ ->
           Errors.raise_error "CACHE_PROTOCOL" "A cache request must be a JSON object containing code." in
       if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
-      Some code
+      Some (code, version)
 
 let envelope (result, code) = `Assoc ["exitCode", `Int code; "result", result]
 
@@ -29,18 +32,20 @@ let annotate status = function
   | value -> value
 
 let worker ~options ~timeout ~max_bytes ~valid ~emit ~timed_out =
-  let file = options.Inspect.source.Source.path in
+  let source = options.Inspect.source in
+  let file = source.Source.path in
   let arm () =
     timed_out := false;
     ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = timeout}) in
   let disarm () = ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = 0.}) in
-  emit (`Assoc ["schemaVersion", `Int 1; "operation", `String "cache-ready"]);
+  emit (`Assoc ["schemaVersion", `Int 1; "operation", `String "cache-ready"; "sourceVersionGuard", `Bool true]);
   let answer_error error = emit (envelope (Errors.result ~file ~timed_out:!timed_out error)) in
   try
     match read_request ~max_bytes stdin with
     | None -> ()
-    | Some first ->
+    | Some (first, version) ->
         arm ();
+        Source.require_version source version;
         let checkpoint ~reusable ~started ~prefix_done:_ complete first =
           disarm ();
           (* Unresolved dependencies disable reuse; the current request still executes once. *)
@@ -75,12 +80,13 @@ let worker ~options ~timeout ~max_bytes ~valid ~emit ~timed_out =
             let rec next () =
               match read_request ~max_bytes stdin with
               | None -> ()
-              | Some code ->
+              | Some (code, version) ->
                   let started = Unix.gettimeofday () in
                   arm ();
                   let current = valid () && (Option.get unchanged) () in
                   disarm ();
                   if current then begin
+                    Source.require_version source version;
                     execute ~started ~prefix_done:(Unix.gettimeofday ()) "hit" code;
                     next ()
                   end else

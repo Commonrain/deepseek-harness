@@ -47,7 +47,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
-| `@deepseek-ai/dsh-tool-rocq` | `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
+| `@deepseek-ai/dsh-tool-rocq` | `rocq_apply`, `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result`, `source file (rocq_apply)` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2540,6 +2540,44 @@ Reads or changes the calling Session directory. Existing shells and processes re
 
 ## `@deepseek-ai/dsh-tool-rocq`
 
+### `rocq_apply`
+
+Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or append at EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "candidate": {
+      "type": "string",
+      "description": "Result reference from an accepted trial in this agent."
+    },
+    "end": {
+      "type": "object",
+      "description": "Optional exclusive end of the replaced source range, at a sentence boundary.",
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "column": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "line",
+        "column"
+      ]
+    }
+  },
+  "required": [
+    "candidate"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+
 ### `rocq_inspect`
 
 Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or relative to the session directory; line and column start at 1, columns count Unicode characters. changes defaults to sentence (before, sentence diff, current); prefix shows every proof-state change from file start; none shows only current state. Returns a concise text report. Coq dependencies must already be compiled in the configured environment.
@@ -2582,7 +2620,7 @@ Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimenta
 
 ### `rocq_try`
 
-Try Coq/Rocq code before the statement at file/line/column, or append at EOF. The selected statement and suffix are excluded; the real prefix preserves imports, scopes and hypotheses. Supply file, line, column and code for a new trial. Default feedback gives a bounded multi-goal overview with shared context once, diagnostics and elapsed time. Returns a result reference: to read other views, supply only result and selectors, without file/line/column/code; this never re-executes the candidate. Frozen results identify their source version and may differ from current source; references expire or are evicted. Select goals={start,end} for an inclusive goal interval, goal=N for one goal, or goal=N with hypotheses={start,end} to page its numbered context without repeating its conclusion. Use steps={start,end} for candidate-sentence changes (including Proof/Qed and bullets), separately from goal/context selectors. All reports share one output limit. Incomplete proofs and ordinary rejected candidates return the last valid state. Unchanged prefixes may be cached, but every new trial executes its complete candidate in an isolated prover. Source is not edited; prover state is discarded. External I/O by tactics/plugins is not rolled back. Apply chosen edits separately and compile. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas; reconsider a route that creates unnecessary obligations.
+Try Coq/Rocq code before a source statement or at EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.
 
 ```json
 {
@@ -2591,6 +2629,31 @@ Try Coq/Rocq code before the statement at file/line/column, or append at EOF. Th
     "result": {
       "type": "string",
       "description": "Read a retained trial without execution. Supply selectors only; omit file, line, column and code."
+    },
+    "base": {
+      "type": "string",
+      "description": "Retained trial reference to revise and execute again. Omit file, line, column, code and result."
+    },
+    "append": {
+      "type": "string",
+      "description": "With base, append these sentences on a new line."
+    },
+    "replace": {
+      "type": "object",
+      "description": "With base, replace one unique literal occurrence in the retained candidate.",
+      "additionalProperties": false,
+      "properties": {
+        "old_string": {
+          "type": "string"
+        },
+        "new_string": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old_string",
+        "new_string"
+      ]
     },
     "goals": {
       "type": "object",

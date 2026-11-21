@@ -64,7 +64,15 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}, fixture = respons
     executeToolFixture(ctx, { name: 'rocq_inspect', callId: ToolCallId('rocq-call'), arguments: args, signal, agent })
   const trial = (args: unknown = { file: 'Subject.v', line: 3, column: 5, code: 'intros P HP. exact HP.' },
     signal = new AbortController().signal) => executeToolFixture(ctx, { name: 'rocq_try', callId: ToolCallId('trial-call'), arguments: args, signal, agent })
-  return { ctx, directory, argsFile, readyFile, call, trial }
+  const apply = (args: unknown, signal = new AbortController().signal) =>
+    executeToolFixture(ctx, { name: 'rocq_apply', callId: ToolCallId('apply-call'), arguments: args, signal, agent })
+  return { ctx, directory, argsFile, readyFile, call, trial, apply }
+}
+
+function trialReference(value: unknown): string {
+  const reference = typeof value === 'string' ? value.match(/Result: ([a-f0-9]{64})/)?.[1] : undefined
+  if (reference === undefined) throw new Error(`Expected a retained trial reference, received ${String(value)}`)
+  return reference
 }
 
 describe('rocq_inspect through real Loader composition', () => {
@@ -153,6 +161,7 @@ describe('rocq_inspect through real Loader composition', () => {
       expect((await pending).isError).toBe(true)
       expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_inspect')).toBe(false)
       expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_try')).toBe(false)
+      expect(ctx.tools.schemas().some(tool => tool.name === 'rocq_apply')).toBe(false)
       expect(() => process.kill(pid, 0)).toThrow()
     } finally {
       await rm(directory, { recursive: true, force: true })
@@ -259,7 +268,7 @@ describe('rocq_try through real Loader composition', () => {
     expect(result.value).not.toContain('Executed: intros P HP.')
     expect(result.value).toContain('Candidate accepted; executed 2 sentence(s).')
     expect(result.value).toContain('0.030 s')
-    expect(result.value).toContain('Apply chosen edits and compile.')
+    expect(result.value).toContain('Save the accepted candidate with rocq_apply and compile.')
     expect(await readFile(join(directory, 'Subject.v'), 'utf8')).toBe(before)
     const argv: unknown = JSON.parse(await readFile(argsFile, 'utf8'))
     expect(argv).toContain('--try-stdin')
@@ -369,6 +378,84 @@ it('enables prefix reuse through the real Loader and tool pipeline', async () =>
   const { trial } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })
   expect((await trial()).value).toContain('Prefix cache: miss.')
   expect((await trial()).value).toContain('Prefix cache: hit.')
+})
+
+it('passes only the reconstructed candidate to the prover and writes it in a separate tool call', async () => {
+  const fixture = fileURLToPath(new URL('./fixtures/trial-success.json', import.meta.url))
+  const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
+  const logDirectory = await mkdtemp(join(tmpdir(), 'dsh-rocq-delta-'))
+  try {
+    const log = join(logDirectory, 'worker.jsonl')
+    const { trial, apply, directory, ctx } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript, '--fixture-response', fixture, '--fixture-log', log] })
+    const baseCode = '(* Preserve this comment. *)\nintros P HP.'
+    const path = join(directory, 'Subject.v')
+    const before = await readFile(path, 'utf8')
+    const base = trialReference((await trial({ file: 'Subject.v', line: 3, column: 5, code: baseCode })).value)
+    const appended = trialReference((await trial({ base, append: 'exact HP.' })).value)
+    const revised = trialReference((await trial({ base: appended, replace: { old_string: 'exact HP.', new_string: 'assumption.' } })).value)
+    expect(await readFile(path, 'utf8')).toBe(before)
+    const other = await ctx.agentLoop.create(SessionId('other-candidate-owner'), {}, { cwd: directory })
+    for (const name of ['rocq_try', 'rocq_apply']) {
+      const denied = await executeToolFixture(ctx, { name, callId: ToolCallId('foreign-candidate'),
+        arguments: name === 'rocq_try' ? { base: revised, append: 'Qed.' } : { candidate: revised },
+        signal: new AbortController().signal, agent: other })
+      expect(denied.error?.info).toMatchObject({ code: 'ROCQ_RESULT_UNAVAILABLE' })
+    }
+    const ambiguous = await trial({ base, replace: { old_string: 'P', new_string: 'Q' } })
+    expect(ambiguous.error?.info).toMatchObject({ code: 'ROCQ_CANDIDATE_EDIT' })
+    expect((await apply({ candidate: revised, end: { line: 3, column: 4 } })).error?.info).toMatchObject({ code: 'ROCQ_APPLY_RANGE' })
+    expect((await apply({ candidate: revised, end: { line: 4, column: 12 } })).isError).toBe(false)
+    const finalCode = `${baseCode}\nassumption.`
+    expect(await readFile(path, 'utf8')).toBe(before.replace('intros P HP.\n  exact HP.', finalCode))
+    const queries = (await readFile(log, 'utf8')).trim().split('\n').flatMap((line) => {
+      const event: unknown = JSON.parse(line)
+      if (event && typeof event === 'object' && 'event' in event && event.event === 'query' && 'code' in event) return [event.code]
+      return []
+    })
+    expect(queries).toEqual([baseCode, `${baseCode}\nexact HP.`, finalCode, finalCode])
+    expect((await apply({ candidate: revised })).error?.info).toMatchObject({ code: 'ROCQ_SOURCE_CHANGED' })
+  } finally {
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
+it('preserves a concurrent source edit made after the apply preflight', async () => {
+  const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
+  const { ctx, trial, apply, directory } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })
+  const candidate = trialReference((await trial()).value)
+  const path = join(directory, 'Subject.v')
+  const concurrent = (await readFile(path, 'utf8')) + '\n(* Concurrent edit. *)\n'
+  const writeText = ctx.fs.writeText.bind(ctx.fs)
+  const writer = vi.spyOn(ctx.fs, 'writeText').mockImplementationOnce(async (...args) => {
+    await writeFile(path, concurrent)
+    return writeText(...args)
+  })
+  try {
+    const rejected = await apply({ candidate })
+    expect(rejected.error?.info).toMatchObject({ code: 'FS_STALE_VERSION' })
+    expect(await readFile(path, 'utf8')).toBe(concurrent)
+  } finally {
+    writer.mockRestore()
+  }
+})
+
+it.runIf(process.env.ROCQ_NATIVE_BINARY).each([false, true])('checks revised source versions using the real prover (cache=%s)', async (cacheEnabled) => {
+  const { trial, apply, call, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [], cacheEnabled,
+    ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+  const file = join(directory, 'Subject.v')
+  const before = await readFile(file, 'utf8')
+  const base = trialReference((await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP.' })).value)
+  const appended = trialReference((await trial({ base, append: 'exact HP.' })).value)
+  const replaced = trialReference((await trial({ base: appended, replace: { old_string: 'exact HP.', new_string: 'assumption.' } })).value)
+  const cancelled = await apply({ candidate: replaced }, AbortSignal.abort())
+  expect(cancelled.isError).toBe(true)
+  expect(await readFile(file, 'utf8')).toBe(before)
+  expect((await apply({ candidate: replaced, end: { line: 4, column: 12 } })).isError).toBe(false)
+  const after = await readFile(file, 'utf8')
+  const laterProof = after.split('\n').findIndex(line => line.includes('intros [HP HQ]')) + 1
+  expect((await call({ file: 'Subject.v', line: laterProof, column: 3 })).isError).toBe(false)
+  expect((await trial({ base: replaced, append: 'Qed.' })).error?.info).toMatchObject({ code: 'ROCQ_SOURCE_CHANGED' })
+  expect((await trial({ result: replaced })).value).toContain('not re-executed')
 })
 
 it('reports prefix cleanup failure through the owning plugin lifecycle', async () => {

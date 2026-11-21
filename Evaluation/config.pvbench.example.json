@@ -23,6 +23,7 @@
   "model": "deepseek-flash",
   "deepseek_base_url": "https://api.deepseek.com/anthropic",
   "reasoning_effort": "high",
+  "enable_proof_search": false,
   "max_output_tokens": null,
   "local_base_url": "http://127.0.0.1:8080/v1",
   "local_model": "qwen3.8-flash-next-iq3_s",

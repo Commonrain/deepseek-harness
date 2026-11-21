@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-按照 [Rocq 工具指南](../../../docs/user/guide/rocq.zh.md)构建原生后端和 DSH，再加载示例 overlay。本插件显式启用后提供 `rocq_inspect`，不安装或编译 Coq 依赖。
+按照 [Rocq 工具指南](../../../docs/user/guide/rocq.zh.md)构建原生后端和 DSH，再加载示例 overlay。本插件显式启用后提供 `rocq_inspect`、`rocq_try` 和用于保存已接受候选的 `rocq_apply`。先编译 Coq 依赖，再使用这些工具。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -41,7 +41,11 @@ kind: "package-reference"
 
 `rocq_try({result, goals: {start: 2, end: 4}})` 读取已保留试验，不执行代码，也不读取当前源码。该模式省略 `file`、`line`、`column` 和 `code`；所有视图选择器都支持 `result`。报告标明快照源码版本和原试验耗时，并提示当前源码可能已改变。快照限定于调用 agent 和插件生命周期，`resultMaxEntries` 默认最多保留 4 份，按 LRU 淘汰；`resultIdleMs` 默认闲置 300000 ms 过期，访问时检查。每份快照受 `maxStdoutBytes` 限制；过期内容在下次读取/插入时释放，卸载清空所有内容。未知、过期或被淘汰的引用直接报错，绝不隐式重跑候选。禁用前缀缓存后仍可读取快照。
 
-试验默认复用未变化的前缀，最多保留 2 个进程，空闲 300000 ms 后回收。可配置 `cacheEnabled`、`cacheMaxEntries` 和 `cacheIdleMs`；设为 `cacheEnabled: false` 使用单次执行。每个候选在只读前缀父进程派生的临时子进程中运行。源码或项目变化、已加载库重建会在执行候选之前使缓存失效。失效前缀在同一次查询的期限内最多重建一次。缓存条目忙碌时，使用独立单次执行，不排队等待。工具不把候选代码写入磁盘，退出时丢弃 Coq 状态。tactic 或插件产生的外部 I/O 不会回滚。确认候选后，另行应用修改并编译完整证明。启用此工具时需同时重新构建适配器和原生可执行文件。
+`rocq_try({base, append: "exact HP."})` 向保留的候选追加完整语句。用 `replace: {old_string, new_string}` 替换唯一一处字面文本，空替换文本表示删除。两种方式都会以原源码版本和当前项目依赖执行完整的新候选。`base` 使用试验返回的 `Result` 引用，`result` 配合视图选择器直接读取以前的报告。引用过期或被淘汰时，重新发起试验。
+
+`rocq_apply({candidate})` 在当前工程重新检查已接受的候选，成功后写入源码。文件系统要求读取记录时，先读取受影响的源码。默认替换原来选中的语句，在 EOF 试验时追加。替换多句时，传入 `end: {line, column}`，指向末句之后的排他位置，行和 Unicode 列都从 1 开始。原源码变化后需重新试验。带版本保护的写入仅更新该文件。编译保存后的工程，验证后续源码和完整证明。`maxStdoutBytes` 也限制保留的候选文本和应用时读取的源码字节数。
+
+试验默认复用未变化的前缀，最多保留 2 个进程，空闲 300000 ms 后回收。可配置 `cacheEnabled`、`cacheMaxEntries` 和 `cacheIdleMs`；设为 `cacheEnabled: false` 使用单次执行。每个候选在只读前缀父进程派生的临时子进程中运行。源码或项目变化、已加载库重建会在执行候选之前使缓存失效。失效前缀在同一次查询的期限内最多重建一次。缓存条目忙碌时，使用独立单次执行，不排队等待。工具不把候选代码写入磁盘，退出时丢弃 Coq 状态。tactic 或插件产生的外部 I/O 不会回滚。使用 `rocq_apply` 保存选中的候选，再编译完整证明。启用此工具时需同时重新构建适配器和原生可执行文件。
 
 -----
 

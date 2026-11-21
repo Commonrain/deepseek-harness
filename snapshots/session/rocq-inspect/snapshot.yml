@@ -6,3 +6,5 @@ recording: authored
 header:
   class: rocq
   pin: true
+workspace:
+  final: true

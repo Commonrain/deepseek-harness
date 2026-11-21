@@ -30,7 +30,8 @@ def main():
     parser.add_argument("--id", type=int, default=1)
     parser.add_argument("--max-seconds", type=int, default=240)
     args = parser.parse_args()
-    config = load_config(args.config, {"ids": [args.id], "repeats": 1, "variants": ["tools"], "max_seconds": args.max_seconds})
+    config = load_config(args.config, {"ids": [args.id], "repeats": 1, "variants": ["tools"],
+                                      "max_seconds": args.max_seconds, "enable_proof_search": True})
     config["output"] = str(Path(config["output"]) / "tools-smoke")
     previous = DATASETS["coqstoq"]
     DATASETS["coqstoq"] = ToolSmoke()

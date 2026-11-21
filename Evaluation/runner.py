@@ -16,7 +16,7 @@ import uuid
 
 from common import REPO, docker, limits, mount, write_json
 from datasets import DATASETS
-from patches import patch
+from patches import patch, proof_search_enabled
 from telemetry import summarize
 from logs import export_transcript
 
@@ -88,9 +88,11 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     finally:
         docker_remove(exporter)
     token = secrets.token_hex(32)
+    search_enabled = proof_search_enabled(config, variant)
     settings = {"token": token, "variant": variant, "api_url": config["deepseek_base_url"],
                 "local_url": config["local_base_url"], "model": config["model"],
                 "local_model": config["local_model"],
+                "enabled_routes": ["api", "local"] if search_enabled else ["api"],
                 "local_server_output_budget": config["search_max_output_tokens"] is None, "upstream_timeout": config["max_seconds"] + 30}
     write_json(attempt / "relay-config/settings.json", settings)
     write_json(attempt / "config/task.json", metadata)
@@ -117,7 +119,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
         created_network = True
         # Host networking is confined to a credential-protected, local-model-only relay.
         # This reaches a model bound to 127.0.0.1 without exposing host routing to the agent.
-        if variant == "tools" and urlsplit(config["local_base_url"]).hostname in ("127.0.0.1", "localhost", "::1"):
+        if search_enabled and urlsplit(config["local_base_url"]).hostname in ("127.0.0.1", "localhost", "::1"):
             bridge_config = attempt / "local-config"
             bridge_config.mkdir()
             write_json(bridge_config / "settings.json", {**settings, "enabled_routes": ["local"]})
@@ -289,7 +291,8 @@ def run(config: dict, probe=False, stop: Event | None = None) -> Path:
     write_json(root / "image.json", image)
     runtime = {**config, "image": image}
     (root / "versions.json").write_text(image_file(runtime, "versions.json"))
-    templates = json.loads(image_file(runtime, "tools-template.json"))
+    templates = (json.loads(image_file(runtime, "tools-template.json"))
+                 if any(proof_search_enabled(runtime, variant) for variant in runtime["variants"]) else [])
     print(f"Results: {root}", flush=True)
     prepared = []
     for theorem_id in ([0] if probe else (config["cases"] if config["dataset"] == "pvbench" else config["ids"])):

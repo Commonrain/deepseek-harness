@@ -17,7 +17,7 @@ if (args.includes('--cache-worker')) {
   }
   if (mode === 'bad-ready') process.stdout.write('bad\n')
   else if (mode === 'exit-ready') process.exit(1)
-  else emit({ schemaVersion: 1, operation: 'cache-ready' })
+  else emit({ schemaVersion: 1, operation: 'cache-ready', sourceVersionGuard: true })
   const source = get('--file')
   const version = readFileSync(source, 'utf8')
   let count = 0

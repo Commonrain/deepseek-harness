@@ -12,13 +12,14 @@ if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.
 if (process.argv.includes('--fixture-hang')) {
   setInterval(() => {}, 60_000)
 } else if (process.argv.includes('--cache-worker')) {
-  process.stdout.write('{"schemaVersion":1,"operation":"cache-ready"}\n')
+  process.stdout.write('{"schemaVersion":1,"operation":"cache-ready","sourceVersionGuard":true}\n')
   let count = 0
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     const { code } = JSON.parse(line)
     const multiple = flag('--file')?.endsWith('Multi.v')
     const failed = code.includes('exact 0.')
     const result = JSON.parse(readFileSync(multiple ? './trial-multi.json' : failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
+    if (code.includes('assumption.')) result.changes[1].sentence.text = 'assumption.'
     result.cache = count++ === 0 ? 'miss' : 'hit'
     process.stdout.write(JSON.stringify({ exitCode: failed ? 3 : 0, result }) + '\n')
   }

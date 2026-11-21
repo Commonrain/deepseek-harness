@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "status": "error",
+  "sentence": {
+    "index": 4,
+    "text": "exact I.",
+    "range": {
+      "start": {
+        "line": 4,
+        "column": 3,
+        "byte": 45
+      },
+      "end": {
+        "line": 4,
+        "column": 11,
+        "byte": 53
+      }
+    }
+  },
+  "declaration": {
+    "name": "unfinished",
+    "text": "Lemma unfinished : True.",
+    "range": {
+      "start": {
+        "line": 1,
+        "column": 1,
+        "byte": 0
+      },
+      "end": {
+        "line": 1,
+        "column": 25,
+        "byte": 24
+      }
+    }
+  },
+  "state": null,
+  "diagnostics": [],
+  "lastSuccessfulState": {
+    "proof": {
+      "goals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "True",
+          "hypotheses": []
+        }
+      ],
+      "unfocusedGoals": [
+        {
+          "id": 1,
+          "name": null,
+          "goal": "True",
+          "hypotheses": []
+        }
+      ],
+      "shelvedGoals": [],
+      "givenUpGoals": []
+    }
+  },
+  "error": {
+    "code": "EXECUTION_FAILED",
+    "message": "The file prefix failed to execute; the requested state is unavailable.",
+    "details": {
+      "sentence": {
+        "index": 3,
+        "text": "exact 0.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 3,
+            "byte": 34
+          },
+          "end": {
+            "line": 3,
+            "column": 11,
+            "byte": 42
+          }
+        }
+      },
+      "diagnostics": [
+        {
+          "severity": "error",
+          "message": "The term \"0\" has type \"nat\" while it is expected to have type \"True\".\nRaised at Stdlib__Map.Make.find in file \"map.ml\", line 137, characters 10-25\nCalled from Coercionops.class_info in file \"pretyping/coercionops.ml\" (inlined), line 147, characters 20-47\nCalled from Coercionops.class_of in file \"pretyping/coercionops.ml\", line 212, characters 30-43\nCalled from Coercion.lookup_reversible_path_to_common_point in file \"pretyping/coercion.ml\", line 603, characters 22-53\nCalled from Coercion.inh_coerce_to_fail in file \"pretyping/coercion.ml\", line 676, characters 12-105\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Coercion.inh_conv_coerce_to_fail in file \"pretyping/coercion.ml\", line 707, characters 8-74\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Coercion.inh_conv_coerce_to_gen in file \"pretyping/coercion.ml\", line 741, characters 33-126\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Coercion.inh_conv_coerce_to_gen in file \"pretyping/coercion.ml\", line 749, characters 13-51\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Coercion.inh_conv_coerce_to_gen in file \"pretyping/coercion.ml\", line 759, characters 14-71\nCalled from Coercion.inh_conv_coerce_to_gen in file \"pretyping/coercion.ml\", line 771, characters 6-106\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Pretyping.Default.pretype_ref in file \"pretyping/pretyping.ml\", line 646, characters 21-79\nCalled from Pretyping.pretype in file \"pretyping/pretyping.ml\" (inlined), line 1378, characters 2-57\nCalled from Pretyping.ise_pretype_gen in file \"pretyping/pretyping.ml\", line 1400, characters 21-79\nCalled from Pretyping.understand_ltac in file \"pretyping/pretyping.ml\" (inlined), line 1451, characters 22-65\nCalled from Pretyping.understand_uconstr in file \"pretyping/pretyping.ml\", line 1468, characters 2-57\nCalled from Ltac_plugin__Internals.exact.(fun) in file \"plugins/ltac/internals.ml\", line 293, characters 17-85\nCalled from Proofview.Goal.enter.f in file \"engine/proofview.ml\", line 1112, characters 40-46\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Proof.run_tactic in file \"proofs/proof.ml\", line 389, characters 4-49\nCalled from Proof.solve in file \"proofs/proof.ml\", line 512, characters 31-52\nCalled from ComTactic.solve_core.(fun) in file \"vernac/comTactic.ml\", line 49, characters 23-59\nCalled from Declare.Proof.map_fold_endline in file \"vernac/declare.ml\", line 1528, characters 20-33\nCalled from ComTactic.solve_core in file \"vernac/comTactic.ml\", line 46, characters 23-442\nCalled from Vernacextend.vtmodifyproof.(fun) in file \"vernac/vernacextend.ml\", line 152, characters 32-47\nCalled from Vernacinterp.interp_typed_vernac in file \"vernac/vernacinterp.ml\", line 21, characters 20-113\nCalled from Vernacinterp.interp_control.(fun) in file \"vernac/vernacinterp.ml\", line 160, characters 24-126\nCalled from Flags.with_modified_ref in file \"lib/flags.ml\", line 17, characters 14-17\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Vernacinterp.interp_gen in file \"vernac/vernacinterp.ml\", line 204, characters 16-41\nRe-raised at Exninfo.iraise in file \"clib/exninfo.ml\", line 81, characters 4-38\nCalled from Dm__ExecutionManager.interp_ast in file \"ocaml/upstream/vsrocq/dm/executionManager.ml\", line 167, characters 13-46\n",
+          "range": {
+            "start": {
+              "line": 3,
+              "column": 9,
+              "byte": 40
+            },
+            "end": {
+              "line": 3,
+              "column": 10,
+              "byte": 41
+            }
+          }
+        }
+      ]
+    }
+  }
+}

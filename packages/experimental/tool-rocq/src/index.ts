@@ -2,12 +2,16 @@
 
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
+import { createHash } from 'node:crypto'
+import { relative } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { RocqResults } from './results.ts'
+import { applyCandidate, reviseCandidate } from './candidate.ts'
 import type { RocqTrialResponse } from './protocol.ts'
 import { renderTrial } from './render.ts'
 import { RocqPrefixCache } from './cache.ts'
@@ -74,6 +78,7 @@ export const Config: z<Config> = z.object({
 })
 
 type ResolvedConfig = Required<Omit<Config, 'opamSwitch' | 'projectRoot'>> & Pick<Config, 'opamSwitch' | 'projectRoot'>
+type CallingAgent = NonNullable<ToolRunContext['agent']>
 
 function resolveRequest(args: { file: string; line: number; column: number; changes?: RocqChanges }): RocqQuery {
   if (!args.file.trim() || !Number.isSafeInteger(args.line) || !Number.isSafeInteger(args.column) || args.line < 1 || args.column < 1) {
@@ -143,24 +148,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   lifetime.signal.throwIfAborted()
   if (resolved.cacheEnabled) cache = new RocqPrefixCache(ctx.subprocess, spec,
     { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
-  const execute = async (request: RocqQuery | RocqTrialQuery, exec: ToolRunContext): Promise<string> => {
+  const sandbox = ctx.get('sandboxPolicy')
+  if (ctx.fs.sandboxMode !== undefined && !sandbox) throw new Error('tool-rocq: the mounted filesystem requires sandboxPolicy for candidate edits')
+  const withAgent = async (exec: ToolRunContext, run: (agent: CallingAgent, signal: AbortSignal) => Promise<string>): Promise<string> => {
     const pending = (async (): Promise<string> => {
       const signal = AbortSignal.any([exec.signal, lifetime.signal])
       signal.throwIfAborted()
-      const tool = 'code' in request ? 'rocq_try' : 'rocq_inspect'
-      if (exec.agent === undefined) throw new Error(`${tool} requires a calling agent with a working directory.`)
-      const directory = await ctx.workingDirectory.ensure(exec.agent, signal)
-      const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
-      if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new Error(`${tool} source is not a regular file: ${request.file}`)
-      const canonical = { ...request, file: ctx.fs.processPath(target) }
-      let response: RocqTrialResponse | undefined
-      const capture = (value: RocqTrialResponse): void => { response = value }
-      const report = cache && 'code' in canonical ? await cache.run(canonical, signal, capture)
-        : await runQuery(ctx.subprocess, spec, canonical, signal, capture)
-      signal.throwIfAborted()
-      if (!('code' in canonical) || response === undefined) return report
-      const result = results.retain(exec.agent, response)
-      return renderTrial(response, canonical.view, resolved.maxReportChars, { result, read: false })
+      if (exec.agent === undefined) throw new Error(`${exec.name} requires a calling agent with a working directory.`)
+      return run(exec.agent, signal)
     })()
     active.add(pending)
     try {
@@ -168,6 +163,37 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     } finally {
       active.delete(pending)
     }
+  }
+  const runNative = async (request: RocqQuery | RocqTrialQuery, signal: AbortSignal) => {
+    let response: RocqTrialResponse | undefined
+    const capture = (value: RocqTrialResponse): void => { response = value }
+    const report = cache && 'code' in request ? await cache.run(request, signal, capture)
+      : await runQuery(ctx.subprocess, spec, request, signal, capture)
+    signal.throwIfAborted()
+    return { report, response }
+  }
+  const resolveSource = async (request: RocqQuery, agent: CallingAgent, signal: AbortSignal): Promise<RocqQuery> => {
+    const directory = await ctx.workingDirectory.ensure(agent, signal)
+    const target = await ctx.fs.resolve(request.file, { cwd: directory, signal })
+    if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new RocqProcessError('SOURCE_FILE', `Source is not a regular file: ${request.file}`)
+    return { ...request, file: ctx.fs.processPath(target) }
+  }
+  const runTrial = async (request: RocqTrialQuery, agent: CallingAgent, signal: AbortSignal): Promise<string> => {
+    if (!request.code.trim()) throw new RocqProcessError('CANDIDATE_EDIT', 'The candidate must be nonempty.')
+    const hasCandidate = Buffer.byteLength(request.code) <= spec.maxStdoutBytes
+    if (!hasCandidate && request.expectedSourceVersion !== undefined) {
+      throw new RocqProcessError('INPUT_LIMIT', 'The revised candidate exceeds maxStdoutBytes; shorten it or increase the limit.')
+    }
+    const { response, report } = await runNative(request, signal)
+    if (response === undefined) return report
+    const { file, line, column, code } = request
+    const result = results.retain(agent, response, { file, line, column, code }, relative(spec.cwd, file), hasCandidate)
+    return renderTrial(response, request.view, resolved.maxReportChars, { result, read: false, hasCandidate })
+  }
+  const readCandidate = (agent: CallingAgent, reference: string) => {
+    const { candidate, response } = results.read(agent, reference)
+    if (candidate === undefined) throw new RocqProcessError('CANDIDATE_UNAVAILABLE', 'This result retained feedback only because the candidate exceeded maxStdoutBytes. Start a shorter trial.')
+    return { candidate, response }
   }
   ctx.tools.register(defineTool({
     name: 'rocq_inspect',
@@ -181,15 +207,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     timeoutMs: resolved.timeoutMs,
     async execute(args, exec) {
-      return execute(resolveRequest(args), exec)
+      return withAgent(exec, async (agent, signal) => {
+        const request = await resolveSource(resolveRequest(args), agent, signal)
+        return (await runNative(request, signal)).report
+      })
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_inspect', kind: 'read', locations: [{ path: args.file, line: args.line }] }),
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try Coq/Rocq code before the statement at file/line/column, or append at EOF. The selected statement and suffix are excluded; the real prefix preserves imports, scopes and hypotheses. Supply file, line, column and code for a new trial. Default feedback gives a bounded multi-goal overview with shared context once, diagnostics and elapsed time. Returns a result reference: to read other views, supply only result and selectors, without file/line/column/code; this never re-executes the candidate. Frozen results identify their source version and may differ from current source; references expire or are evicted. Select goals={start,end} for an inclusive goal interval, goal=N for one goal, or goal=N with hypotheses={start,end} to page its numbered context without repeating its conclusion. Use steps={start,end} for candidate-sentence changes (including Proof/Qed and bullets), separately from goal/context selectors. All reports share one output limit. Incomplete proofs and ordinary rejected candidates return the last valid state. Unchanged prefixes may be cached, but every new trial executes its complete candidate in an isolated prover. Source is not edited; prover state is discarded. External I/O by tactics/plugins is not rolled back. Apply chosen edits separately and compile. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas; reconsider a route that creates unnecessary obligations.',
+    description: 'Try Coq/Rocq code before a source statement or at EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.',
     parameters: {
       result: { type: 'string', description: 'Read a retained trial without execution. Supply selectors only; omit file, line, column and code.' },
+      base: { type: 'string', description: 'Retained trial reference to revise and execute again. Omit file, line, column, code and result.' },
+      append: { type: 'string', description: 'With base, append these sentences on a new line.' },
+      replace: { type: 'object', additionalProperties: false, description: 'With base, replace one unique literal occurrence in the retained candidate.',
+        properties: { old_string: { type: 'string', required: true }, new_string: { type: 'string', required: true } } },
       goals: { type: 'object', additionalProperties: false, description: 'Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.',
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
       file: { type: 'string', description: 'Coq/Rocq .v source file, absolute or session-relative.' },
@@ -205,10 +238,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     timeoutMs: resolved.timeoutMs,
     async execute(args, exec) {
-      if (args.result !== undefined && [args.file, args.line, args.column, args.code].some(value => value !== undefined)) {
-        throw new Error('rocq_try result reads accept selectors only; omit file, line, column and code.')
+      const sourceArgs = [args.file, args.line, args.column, args.code].some(value => value !== undefined)
+      const edits = args.append !== undefined || args.replace !== undefined
+      if ((args.result !== undefined && (sourceArgs || edits || args.base !== undefined))
+        || (args.base !== undefined && sourceArgs) || (edits && args.base === undefined)) {
+        throw new RocqProcessError('CANDIDATE_EDIT', 'Use fresh source arguments, a base with one edit, or a result with view selectors alone.')
       }
-      if (args.code !== undefined && !args.code.trim()) throw new Error('rocq_try requires a nonempty candidate.')
       const steps = resolveRange(args.steps, 'steps')
       const goals = resolveRange(args.goals, 'goals')
       const hypotheses = resolveRange(args.hypotheses, 'hypotheses')
@@ -222,20 +257,66 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const goal = args.goal ?? (hypotheses ? 1 : null)
       if (goal !== null && (!Number.isSafeInteger(goal) || goal < 1)) throw new Error('rocq_try goal must be a positive safe integer.')
       const view = { steps, goal, goals, hypotheses }
-      if (args.result !== undefined) {
-        AbortSignal.any([exec.signal, lifetime.signal]).throwIfAborted()
-        if (exec.agent === undefined) throw new Error('rocq_try requires a calling agent with a working directory.')
-        const retained = results.read(exec.agent, args.result)
-        return renderTrial(retained.response, view, resolved.maxReportChars, { result: retained.id, read: true })
-      }
-      if (args.file === undefined || args.line === undefined || args.column === undefined || args.code === undefined) {
-        throw new Error('rocq_try requires file, line, column and code for a new trial, or result for a read-only view.')
-      }
-      return execute({ ...resolveRequest({ file: args.file, line: args.line, column: args.column }), code: args.code, view }, exec)
+      return withAgent(exec, async (agent, signal) => {
+        if (args.result !== undefined) {
+          const retained = results.read(agent, args.result)
+          return renderTrial(retained.response, view, resolved.maxReportChars, { result: retained.id, read: true })
+        }
+        if (args.base !== undefined) {
+          const { candidate, response } = readCandidate(agent, args.base)
+          const code = reviseCandidate(candidate.code, args.append, args.replace)
+          const source = await resolveSource({ ...candidate, changes: 'sentence' }, agent, signal)
+          if (source.file !== candidate.file) throw new RocqProcessError('SOURCE_CHANGED', 'The trial source path now resolves to a different file. Start a new trial.')
+          return runTrial({ ...source, code, view, expectedSourceVersion: response.sourceVersion }, agent, signal)
+        }
+        if (args.file === undefined || args.line === undefined || args.column === undefined || args.code === undefined) {
+          throw new RocqProcessError('CANDIDATE_EDIT', 'Supply file, line, column and code for a fresh trial.')
+        }
+        const source = await resolveSource(resolveRequest({ file: args.file, line: args.line, column: args.column }), agent, signal)
+        return runTrial({ ...source, code: args.code, view }, agent, signal)
+      })
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: args.result === undefined ? 'execute' : 'read',
-      rawInput: args.code ?? args.result,
+      rawInput: args.code ?? args.append ?? args.replace?.new_string ?? args.base ?? args.result,
       locations: args.file === undefined ? [] : [{ path: args.file, ...args.line === undefined ? {} : { line: args.line } }] }),
   }))
-
+  ctx.tools.register(defineTool({
+    name: 'rocq_apply',
+    description: 'Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or append at EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.',
+    parameters: {
+      candidate: { type: 'string', required: true, description: 'Result reference from an accepted trial in this agent.' },
+      end: { type: 'object', additionalProperties: false, description: 'Optional exclusive end of the replaced source range, at a sentence boundary.',
+        properties: { line: { type: 'integer', required: true }, column: { type: 'integer', required: true } } },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    timeoutMs: resolved.timeoutMs,
+    async execute(args, exec) {
+      return withAgent(exec, async (agent, signal) => {
+        const { candidate, response: retained } = readCandidate(agent, args.candidate)
+        if (retained.status !== 'ok') throw new RocqProcessError('CANDIDATE_REJECTED', 'Revise the rejected candidate and obtain an accepted trial before applying.')
+        const policy = sandbox?.resolve({ session: agent.session })
+        const target = await ctx.fs.resolve(candidate.file, { signal })
+        const info = await ctx.fs.stat(target, signal)
+        if (info?.type !== 'file') throw new RocqProcessError('SOURCE_FILE', 'The trial source is unavailable. Start a new trial on an existing file.')
+        if (ctx.fs.processPath(target) !== candidate.file) throw new RocqProcessError('SOURCE_CHANGED', 'The trial source path now resolves to a different file. Start a new trial.')
+        const intent = await ctx.waterfall('fs/edit-intent', target, exec, () => undefined)
+        const sourceBytes = await ctx.fs.readBytes(target, signal, spec.maxStdoutBytes)
+        if ((intent && intent.version !== info.version) || `md5:${createHash('md5').update(sourceBytes).digest('hex')}` !== retained.sourceVersion) {
+          throw new RocqProcessError('SOURCE_CHANGED', 'The source changed since the retained trial. Read the current source and start a new trial.')
+        }
+        const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(sourceBytes)
+        const next = applyCandidate(source, candidate.code, retained.anchor, args.end)
+        const { response } = await runNative({ ...candidate, changes: 'sentence', expectedSourceVersion: retained.sourceVersion,
+          view: { steps: null, goal: null, goals: null, hypotheses: null } }, signal)
+        if (response?.status !== 'ok') throw new RocqProcessError('CANDIDATE_REJECTED', 'The current project rejected the candidate. Run a new trial for diagnostics.')
+        if (JSON.stringify(response.anchor) !== JSON.stringify(retained.anchor)) {
+          throw new RocqProcessError('SOURCE_CHANGED', 'The current project parsed a different source sentence. Start a new trial before applying.')
+        }
+        const outcome = await ctx.fs.writeText(target, next, { kind: 'replaceIfVersion', version: info.version }, signal, policy)
+        ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, exec)
+        return `Applied the retained candidate to ${target.displayPath}. Compile the saved project to verify the complete proof.`
+      })
+    },
+    presentCall: args => ({ card: 'generic', title: 'rocq_apply', kind: 'execute', rawInput: args.candidate, locations: [] }),
+  }))
 }

@@ -2,7 +2,7 @@
 
 [English](rocq.md) | 中文
 
-本指南在源码仓库中启用实验性的 `rocq_inspect` 和 `rocq_try` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
+本指南在源码仓库中启用实验性的 `rocq_inspect`、`rocq_try` 和 `rocq_apply` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
 
 ## 构建
 
@@ -53,3 +53,5 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 ```
 
 初始目标为 `forall P : Prop, P -> P`；试验引入 `P` 和 `HP`，然后留下没有剩余目标的开放证明。它不会执行原来的 `exact HP.` 或 `Qed.`。候选错误返回失败语句、候选内坐标和最后有效状态；更早的前缀失败会阻止试验。连续候选在隔离的子进程中运行，继承真实前缀环境，且不会应用候选源码修改。试验不是最终证明检查：需另行应用选中代码并编译完整定理。prover 状态会被丢弃；tactic/插件的外部 I/O 不回滚。共用配置控制取消、进程/输出限制和整次调用时限。默认缓存未变化的前缀；报告注明未命中、命中或跳过。使用[适配器缓存选项](../../../packages/experimental/tool-rocq/README.zh.md#use-this-package)调整保留策略或关闭复用。默认报告提供有长度上限的多目标总览，完全相同的上下文前缀只显示一次。用 `goals: {"start": 2, "end": 4}` 选择目标区间，或 `goal: 2` 选择单个目标。每次试验返回 `Result: <reference>`；调用 `rocq_try({"result":"<reference>","goal":2})` 可读取该试验而不重跑候选，此时省略文件、位置和代码。加入 `hypotheses: {"start": 1, "end": 8}` 可分页读取上下文而不重复结论，或单独用 `steps: {"start": 2, "end": 3}` 读取语句变化（Proof/Qed 和 bullet 也计数）。新试验始终执行完整候选。步骤选择不能与目标/上下文选择混用；目标区间不能与单目标或假设选择混用。快照读取标明源码版本和原耗时，可能与当前源码不同；引用过期或被淘汰时直接报错，绝不隐式重跑。快照仅在调用 agent 和插件生命周期内有效；保留策略见[适配器选项](../../../packages/experimental/tool-rocq/README.zh.md#use-this-package)。`maxTraceSteps` 默认 5；`maxReportChars` 限制每份报告的 Unicode 字符数，默认 4000、最小 512，截断明确标记。
+
+用 `rocq_try({base: "<reference>", append: "exact HP."})` 扩展保留的候选，或传入 `replace: {old_string, new_string}` 替换唯一一处匹配。保存前读取受影响的源码。用 `rocq_apply({candidate: "<accepted reference>"})` 替换所选语句。替换多条语句时传入排他的 `end: {line, column}`。保存后编译整个项目，检查完整证明。

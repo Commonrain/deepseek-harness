@@ -51,7 +51,7 @@
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准 subagent 委派和控制工具之外增加任务板指导。标准 subagent 控制工具提供必需身份，不受 Team 模式影响。 |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | 读取或改变调用方 Session 的目录。已有 shell 和进程保留自己的目录；原始元数据和权限根目录保持不变。 |
-| `@deepseek-ai/dsh-tool-rocq` | `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result` | - | schema 采集仅将 Node 解析为可执行程序，不执行查询。部署时选择独立编译的 ProofStateDiff 程序及匹配的 Coq/Rocq 环境。 |
+| `@deepseek-ai/dsh-tool-rocq` | `rocq_apply`, `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result`, `source file (rocq_apply)` | - | schema 采集仅将 Node 解析为可执行程序，不执行查询。部署时选择独立编译的 ProofStateDiff 程序及匹配的 Coq/Rocq 环境。 |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。在现有写权限下从固定的本地提交创建新分支与检出目录，再改变 Session 工作目录。离开时保留分支与检出目录。 |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2546,6 +2546,44 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 ## `@deepseek-ai/dsh-tool-rocq`
 
+### `rocq_apply`
+
+将已接受的 rocq_try 候选原文写回原文件。写入前在当前工程重新检查候选。默认替换选中的源语句，EOF 试验则追加。替换多条语句时，传入原范围的排他结束位置。应用前读取受影响的源码。保存后编译项目以验证完整证明。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "candidate": {
+      "type": "string",
+      "description": "Result reference from an accepted trial in this agent."
+    },
+    "end": {
+      "type": "object",
+      "description": "Optional exclusive end of the replaced source range, at a sentence boundary.",
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "column": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "line",
+        "column"
+      ]
+    }
+  },
+  "required": [
+    "candidate"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+
 ### `rocq_inspect`
 
 Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or relative to the session directory; line and column start at 1, columns count Unicode characters. changes defaults to sentence (before, sentence diff, current); prefix shows every proof-state change from file start; none shows only current state. Returns a concise text report. Coq dependencies must already be compiled in the configured environment.
@@ -2588,7 +2626,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在 file/line/column 所指定语句之前（或 EOF）试验 Coq/Rocq 候选，排除原语句和后续源码，保留真实前缀中的导入、scope 和假设。新试验需传 file、line、column、code。默认返回有长度上限的多目标总览、去重的共享上下文、诊断和耗时，以及 result 引用。细读时只传 result 和选择器，省略文件、位置、代码；候选绝不重跑。快照标明源码版本，可能与当前源码不同，引用可能过期或被淘汰。goals={start,end} 选择目标闭区间，goal=N 选择单个目标；goal 配合 hypotheses={start,end} 分页读取编号上下文，不重复结论。steps={start,end} 单独读取候选语句变化，Proof/Qed 和 bullet 也计数，不能与目标/上下文选择混用。所有报告共用输出上限。未完成或被拒绝的候选返回最后有效状态。未变化的前缀可以缓存；每次新试验仍在隔离的 prover 中完整执行候选，不编辑源码，并丢弃 prover 状态。tactic/插件的外部 I/O 不回滚。选中的代码需另行应用并编译。高成本自动化或构造 witness 前，应比较逻辑分支以及可用的假设和引理；产生不必要义务时重新考虑路线。
+在源语句之前或 EOF 处试验 Coq/Rocq 代码。新试验需提供 file、line、column 和 code。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可以读取冻结的反馈；无需重新执行。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。运行高成本自动化或构造 witness 前，比较逻辑分支和可用假设或引理。
 
 ```json
 {
@@ -2597,6 +2635,31 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     "result": {
       "type": "string",
       "description": "Read a retained trial without execution. Supply selectors only; omit file, line, column and code."
+    },
+    "base": {
+      "type": "string",
+      "description": "Retained trial reference to revise and execute again. Omit file, line, column, code and result."
+    },
+    "append": {
+      "type": "string",
+      "description": "With base, append these sentences on a new line."
+    },
+    "replace": {
+      "type": "object",
+      "description": "With base, replace one unique literal occurrence in the retained candidate.",
+      "additionalProperties": false,
+      "properties": {
+        "old_string": {
+          "type": "string"
+        },
+        "new_string": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old_string",
+        "new_string"
+      ]
     },
     "goals": {
       "type": "object",
@@ -2673,7 +2736,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 }
 ```
 
-Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+来源：[`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
 
 The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment.
 

@@ -344,12 +344,13 @@ function compactChanges(before: RocqProofState, after: RocqProofState, delta: Ro
  * @param response - Validated trial response.
  * @param view - Resolved goal, local-hypothesis interval, and optional candidate-sentence interval.
  * @param maxReportChars - Complete report limit in Unicode characters, at least 512.
- * @param snapshot - Retained result reference and whether this call only reads its frozen state.
+ * @param snapshot - Retained result reference, frozen-view mode, and candidate-text availability.
  * @returns Bounded state, diagnostics and selected deltas, without unselected intermediate states; truncation is explicit.
  * @throws If the candidate deltas disagree with the last trusted state.
  */
 export function renderTrial(
-  response: RocqTrialResponse, view: RocqTrialView, maxReportChars: number, snapshot?: { result: string; read: boolean },
+  response: RocqTrialResponse, view: RocqTrialView, maxReportChars: number,
+  snapshot?: { result: string; read: boolean; hasCandidate?: boolean },
 ): string {
   const prefixFailed = response.status === 'error' && response.error.phase === 'prefix'
   const lines = [prefixFailed ? 'Prefix failed; candidate was not executed.' : snapshot?.read
@@ -408,12 +409,14 @@ export function renderTrial(
     ...finalEnvironment(current, view, maxReportChars), ...notes)
   if (view.steps) lines.push(`Candidate steps ${view.steps.start}-${view.steps.end}:`,
     ...trace.length ? trace : ['No successful candidate sentences were reached in this interval.'])
-  const footer = ['Source unchanged; prover state discarded. Apply chosen edits and compile.',
+  const footer = ['Source unchanged; prover state discarded.',
     ...response.cache === undefined ? [] : [`Prefix cache: ${response.cache}.`],
     ...snapshot ? [`Result: ${snapshot.result}`] : [],
     `${snapshot?.read ? 'Original trial elapsed' : 'Elapsed'}: ${response.timing.totalSeconds.toFixed(3)} s (prefix ${response.timing.prefixSeconds.toFixed(3)} s; ` +
     `candidate ${response.timing.candidateSeconds.toFixed(3)} s).`,
-    'Read result with goals={start,end}, goal=N, hypotheses={start,end} or steps={start,end}.'].join('\n')
+    'Read result with goals={start,end}, goal=N, hypotheses={start,end} or steps={start,end}.',
+    ...snapshot?.hasCandidate && !snapshot.read ? ['Revise with base and append or replace.',
+      ...response.status === 'ok' ? ['Save the accepted candidate with rocq_apply and compile.'] : []] : []].join('\n')
   const body = lines.join('\n').trim()
   const characters = Array.from(body)
   const available = maxReportChars - Array.from(footer).length - 1

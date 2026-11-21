@@ -136,7 +136,7 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 
 ## 试验候选代码
 
-传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验；EOF 表示追加。原选中语句及后缀不参与语法阶段或证明执行。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。
+传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验；EOF 表示追加。原选中语句及后缀不参与语法阶段或证明执行。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。 指定 `--expect-source-version VERSION` 会在单次试验执行前核对源码字节。版本不匹配时返回 `SOURCE_CHANGED`。
 
 ```sh
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
@@ -146,7 +146,7 @@ printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/exper
 
 ## 复用试验前缀
 
-`--try-stdin --cache-worker` 选择 Unix worker 协议。它先输出 `{"schemaVersion":1,"operation":"cache-ready"}`，再逐个接收以换行分隔的 `{"code":"..."}` 请求。响应为 `{"exitCode":0,"result":{...}}`；`exitCode` 保持单次查询语义，试验的 `result` 增加 `cache: "miss" | "hit" | "bypass"`。不支持 `--pretty`；`--max-frame-bytes` 限制输入帧大小（默认 16000000）。调用方必须限制响应读取大小并负责终止整个进程范围。
+`--try-stdin --cache-worker` 选择 Unix worker 协议。它先输出 `{"schemaVersion":1,"operation":"cache-ready","sourceVersionGuard":true}`，再逐个接收以换行分隔的 `{"code":"..."}` 请求。请求可附带 `sourceVersion`，在执行前校验保留的源码版本。响应为 `{"exitCode":0,"result":{...}}`；`exitCode` 保持单次查询语义，试验的 `result` 增加 `cache: "miss" | "hit" | "bypass"`。不支持 `--pretty`；`--max-frame-bytes` 限制输入帧大小（默认 16000000）。调用方必须限制响应读取大小并负责终止整个进程范围。
 
 父进程只执行源码前缀；每个候选在独立 Coq 状态及当前目录的全新子进程中运行。复用前会验证源码内容、项目文件发现/选项/内容、已加载库元数据、搜索目录，以及已加载 OCaml 包的元数据和归档。插件文件遵循 Coq 动态加载器的选择规则：匹配的 `plugin` 属性优先于带 `plugin` 条件的 `archive` 属性；文件名以空白或逗号分隔。文件元数据包含规范路径、设备、inode、大小、修改时间和状态变化时间。`CACHE_STALE` 表示候选尚未执行；应终止该 worker 并重建后重试。包含 `Load`、`Extra Dependency` 或依赖无法解析的前缀不复用。若有未跟踪的外部读取，应关闭适配器缓存。并发修改或构建与证明执行之间没有事务保证。
 

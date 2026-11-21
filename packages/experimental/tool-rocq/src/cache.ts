@@ -13,7 +13,7 @@ export interface RocqCacheLimits {
   readonly idleMs: number
 }
 
-const ready = z.object({ schemaVersion: z.literal(1), operation: z.literal('cache-ready') })
+const ready = z.object({ schemaVersion: z.literal(1), operation: z.literal('cache-ready'), sourceVersionGuard: z.literal(true).optional() })
 const initializationFailure = z.object({ status: z.literal('error') })
 const greeting = z.union([ready, initializationFailure])
 const reply = z.object({ exitCode: z.number().int(), result: z.record(z.string(), z.unknown()) })
@@ -88,12 +88,14 @@ class Worker {
       const result = greeting.parse(JSON.parse(text))
       if ('status' in result) {
         renderQueryResult(text, 2, this.handle.collected.stderr?.readFrom(0).text ?? '', this.spec, query)
+      } else if (query.expectedSourceVersion !== undefined && !result.sourceVersionGuard) {
+        throw new RocqProcessError('CACHE_PROTOCOL', 'Rebuild ProofStateDiff to reuse a candidate with source-version checking.')
       }
     } catch (error: unknown) {
       if (error instanceof RocqProcessError) throw error
       throw new RocqProcessError('CACHE_PROTOCOL', 'The native executable does not support prefix caching; rebuild it or set cacheEnabled=false.', { cause: error })
     }
-    const frame = JSON.stringify({ code: query.code }) + '\n'
+    const frame = JSON.stringify({ code: query.code, sourceVersion: query.expectedSourceVersion }) + '\n'
     if (Buffer.byteLength(frame) > this.spec.maxStdoutBytes) throw new RocqProcessError('INPUT_LIMIT', 'The candidate exceeds maxStdoutBytes; shorten it or increase the limit.')
     if (this.failure) throw this.failure
     const response = this.read()

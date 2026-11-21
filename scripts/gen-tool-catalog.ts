@@ -702,7 +702,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     dir: 'tool-rocq',
     source: 'packages/experimental/tool-rocq/src/index.ts',
     requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.workingDirectory', 'a calling Agent'],
-    writes: ['tool/call', 'tool/result'],
+    writes: ['tool/call', 'tool/result', 'source file (rocq_apply)'],
     async mount(ctx) {
       await ctx.plugin(LocalSubprocessRuntime)
       await ctx.plugin(ToolRocq, { binary: process.execPath, cwd: root })

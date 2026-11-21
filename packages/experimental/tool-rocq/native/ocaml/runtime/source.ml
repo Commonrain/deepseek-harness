@@ -68,6 +68,12 @@ let slice source start stop = String.sub source.text start (stop - start)
 
 let version source = "md5:" ^ Digest.to_hex (Digest.string source.text)
 
+(** Bind candidate execution to the source retained by an earlier trial. *)
+let require_version source = function
+  | Some expected when version source <> expected ->
+      Errors.raise_error "SOURCE_CHANGED" "The source changed since the retained trial. Start a new trial at the current position."
+  | _ -> ()
+
 (** Coq may report an EOF error one byte beyond the input. *)
 let bounded_range source first last =
   let length = String.length source.text in

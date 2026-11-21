@@ -47,6 +47,8 @@ export interface RocqTrialQuery extends RocqQuery {
   readonly code: string
   /** Explicitly resolved final-state selection and optional trace interval. */
   readonly view: RocqTrialView
+  /** Exact native source version required before a retained candidate can execute. */
+  readonly expectedSourceVersion?: string
 }
 
 /** Structured identity for native query and infrastructure failures. */
@@ -85,6 +87,7 @@ export async function runQuery(
   const tool = trial ? 'rocq_try' : 'rocq_inspect'
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
     '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
+    ...trial && query.expectedSourceVersion !== undefined ? ['--expect-source-version', query.expectedSourceVersion] : [],
     ...spec.projectRoot === undefined ? [] : ['--project-root', spec.projectRoot],
     ...spec.coqArgs.length === 0 ? [] : ['--', ...spec.coqArgs]]
   try {
@@ -142,6 +145,9 @@ export function renderQueryResult(text: string, exitCode: number | null, stderr:
   }
   if ('operation' in response && response.status === 'error' && exitCode !== 3) {
     throw new RocqProcessError('PROCESS', `ProofStateDiff reported candidate rejection but exited ${exitCode}; its result is untrusted.`)
+  }
+  if (trial && 'operation' in response && query.expectedSourceVersion !== undefined && response.sourceVersion !== query.expectedSourceVersion) {
+    throw new RocqProcessError('SOURCE_CHANGED', 'The source changed since the retained trial. Start a new trial at the current position.')
   }
   let report: string
   try {

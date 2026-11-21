@@ -41,7 +41,8 @@ def check(variant, directory):
             pass
 
         def do_POST(self):
-            self.rfile.read(int(self.headers['Content-Length']))
+            payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            self.server.advertised.append({tool['name'] for tool in payload.get('tools', [])})
             self.server.requests += 1
             start = {'type': 'message_start', 'message': {'id': 'msg_test', 'type': 'message',
                 'role': 'assistant', 'model': 'deepseek-flash', 'content': [], 'stop_reason': None,
@@ -75,11 +76,12 @@ def check(variant, directory):
     logs.mkdir()
     with running(ThreadingHTTPServer(('127.0.0.1', 0), Upstream)) as upstream:
         upstream.requests = 0
-        settings = {'token': 'offline-test', 'variant': 'native', 'model': 'deepseek-flash',
+        upstream.advertised = []
+        settings = {'token': 'offline-test', 'variant': variant, 'model': 'deepseek-flash', 'enabled_routes': ['api'],
                     'local_model': 'unused', 'api_url': f'http://127.0.0.1:{upstream.server_port}', 'api_key': 'unused'}
         with running(RelayServer(('127.0.0.1', 0), settings, logs)) as relay:
             config = json.loads(Path(__file__).with_name('config.example.json').read_text())
-            rows = patch(config, 'native', [], [])
+            rows = patch(config, variant, [], [])
             next(r for r in rows if r.get('id') == 'llm-deepseek')['config']['baseURL'] = f'http://127.0.0.1:{relay.server_port}/api'
             overlay = directory / 'patch.json'
             overlay.write_text(json.dumps(rows))
@@ -96,6 +98,9 @@ def check(variant, directory):
             assert result.returncode == 0, result.stderr[-3000:]
             assert 'recovered successfully' in result.stdout, result.stdout[-2000:]
             assert upstream.requests == 2, upstream.requests
+            assert all('proof_search' not in names for names in upstream.advertised), upstream.advertised
+            if variant == 'tools':
+                assert all('rocq_try' in names for names in upstream.advertised), upstream.advertised
     assert not marker.exists(), 'A partial failed-step tool was executed'
     usage = summarize(logs / 'calls.jsonl')
     assert usage['failed_requests'] == 1 and not usage['usage_complete'], usage

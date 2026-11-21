@@ -68,6 +68,8 @@ def load_config(path: Path, overrides=None) -> dict:
         raise ValueError("Configuration must be an object containing only documented keys")
     config.update(supplied)
     config.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    if type(config["enable_proof_search"]) is not bool:
+        raise ValueError("enable_proof_search must be a boolean")
     for field in ("repeats", "jobs", "max_seconds", "setup_seconds", "grade_seconds", "cpus", "pids_limit",
                   "local_context_window"):
         if type(config[field]) is not int or config[field] < 1:
