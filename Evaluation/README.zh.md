@@ -63,11 +63,20 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 
 这会同时运行最多六路独立尝试，覆盖三题的两个组。CoqStoq 使用相同选项，例如 `python3 Evaluation/run.py run --ids 5918 4638 --repeats 3 --jobs 4`。每个选中题目只准备和预检一次，全部通过后再启动 agent。一个任务从 Docker 配置、执行、评分到清理结束都占用并行名额；排队和配环境不计入 `agent_seconds`。CPU、内存和 PID 限制仍按每个容器独立计算，并行任务会分别占用资源。一次运行固定使用已检查的镜像 ID，仅由协调线程在任务完成后更新总报告，报告行保持请求顺序。单次尝试的基础设施错误会被记录，其余尝试继续，队列结束后命令以非零状态退出。Ctrl+C 会停止派发新任务、取消排队任务，等待活动容器清理并保留已记录结果；已经启动的中断尝试标记为 `cancelled`，未启动的尝试不生成结果记录。中断时若没有完整记录，耗时或 API 总用量保持未知。
 
-适配器从 `VC_Correct` 提取必须完成的目标，再减去固定 `proof_auto` 已提供的声明。它重新生成空白证明槽，不复制参考证明正文、人工 Ltac/Tactic Notation、辅助证明引理、拆分目标的证明脚本或手工证明注释。生成目标及其拆分目标的定义仍然保留。仅提供显式工程依赖、题面、C 程序、带注释 C 和固定 QCP 库。固定的 `spec_lib`、`helper_lib`、`proof_lib`、策略库及 QCP 自动结果仍是受信任的 benchmark 输入。
+适配器从 `VC_Correct` 提取必须完成的目标，再减去固定 `proof_auto` 已提供的声明。它生成空证明槽，从公开的目标模块选取文件头部的导入和 scope，并借用人工参考答案的文件名确定目标路径。提供给模型的文件包括公开的目标及拆分目标、题面、C 程序、带注释 C，以及固定公开 Coq 源码的传递依赖。依赖参考答案模块或 `groundtruth/proof_lib.v` 的题目会在准备阶段被拒绝。固定 QCP 库和自动证明结果属于可信评测输入。
 
-在题目中运行 `bash check.sh --partial` 获取中间反馈；仅此模式允许尚未填完的 admitted 槽。`bash check.sh` 和最终离线评分要求全部剩余槽完成、固定文件及陈述不变、全新编译所有题目模块和 `goal_check`，并对提交和检查模块运行 `coqchk`。忽略候选遗留的编译产物。允许在槽内编写局部 tactic 和 `assert`；拒绝新增顶层声明或绕过检查。预检在 agent 计时前构建本地依赖，供直接运行 `coqc` 和 `rocq_inspect` 使用。此协议按必须完成的剩余义务计数，不把人工答案里的每个辅助引理都算成题目。
+证明槽尚未填完时，运行 `bash check.sh --partial` 获取中间反馈。该命令允许空槽暂时保留 `Admitted`，编译题目源码并报告 `PARTIAL_BUILD_OK`，同时跳过 `coqchk`。`rocq_try` 可以单独在源码位置试跑候选，但不会保存文件。`bash check.sh` 和最终离线评分要求完成所有槽、保留固定源码及陈述、全新编译包括 `goal_check` 在内的模块并运行 `coqchk`。评分忽略候选遗留的编译产物。预检在计时前构建本地依赖，向 agent 交付工程时移除空答案和 `goal_check` 的编译产物。
 
 [较难题启动脚本](run_pvbench_hard.sh)选择历史上通过但开销较高的六题：石子合并、计数排序、Kruskal、索引队列 Dijkstra、指针矩阵 Floyd 和 Interesting Story。运行 `./Evaluation/run_pvbench_hard.sh`，两组各跑一次，最多同时六路，每路 agent 限时 3600 秒。可追加参数覆盖默认值，例如 `--repeats 3 --jobs 4`；与通用启动脚本一样，`PVBENCH_CONFIG` 用于选择配置。历史运行采用不同的准备协议，其耗时仅用于选题，不作直接性能对照。
+
+### 审核并比较编译反馈
+
+在仓库根目录运行[编译反馈测试](test_compile_feedback.py)。`--build` 创建专用镜像，随后无密钥检查会核对镜像、准备后的题目、空白提交被拒绝以及容器隔离。可复用该镜像并加 `--run` 进行付费对照。两组使用同一个 `tools` profile、题目提示和镜像，并关闭本地检索及证明策略指导。脚本核对两组的首个 API 请求并打印各自的 `attempts.csv` 路径。
+
+```sh
+python3 Evaluation/test_compile_feedback.py --build --cases P042_1551C_interesting_story
+python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting_story --repeats 3
+```
 
 <a id="configuration"></a>
 ## 配置
@@ -89,6 +98,8 @@ python3 Evaluation/run.py probe --config Evaluation/config.pvbench.example.json
 | `request_max_retries` | DSH 每步的重试次数上限（默认 5，0 禁用重试），在普通暂时性故障之外覆盖 `STREAM_CLOSED`；两组使用相同策略 |
 | `reasoning_effort`, `max_output_tokens` | 主模型思考强度；输出上限默认为 `null`，继承各 DSH 版本的 provider 设置，也可设为正整数显式覆盖 |
 | `enable_proof_search` | 默认 `false`。设为 `true` 时，增强组向模型声明本地 `proof_search` 工具 |
+| `proof_tool_guidance` | 默认 `true`。设为 `false` 时，两个 profile 都只接收共同题目提示，省略额外的证明工具指导 |
+| `rocq_compile_feedback` | 默认 `false`。设为 `true` 时，在增强组启用 [Bash 编译精简反馈](../packages/experimental/tool-rocq/README.zh.md#use-this-package) |
 | `local_base_url`, `local_model`, `local_context_window` | 兼容 OpenAI 的本地搜索服务、模型和上下文容量 |
 | `search_timeout_seconds` | 默认 `null`：不增加独立检索时限；正整数可添加时限，整题时限始终生效 |
 | `search_max_output_tokens`, `search_max_calls`, `search_max_results` | 默认 `null`：评测不额外限制输出、检索调用次数或引用数量；可用正整数显式启用这些限制 |

@@ -138,6 +138,13 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(entries.isdisjoint({"tool-proof-search", "preset-proof-search"}))
         self.assertFalse(any(row.get("id") == "llm-pi-ai" for row in rows))
 
+    def test_compiler_feedback_can_be_enabled_without_local_search(self):
+        config = load_config(HERE / "config.example.json", {"rocq_compile_feedback": True})
+        rows = patch(config, "tools", [], [])
+        entries = {entry["id"]: entry for row in rows for entry in row.get("insert", [])}
+        self.assertTrue(entries["tool-rocq"]["config"]["compileFeedback"])
+        self.assertNotIn("tool-proof-search", entries)
+
     def test_parent_and_search_inherit_defaults_unless_limits_are_configured(self):
         config = load_config(HERE / "config.example.json", {"enable_proof_search": True})
         template = [{"insert": [

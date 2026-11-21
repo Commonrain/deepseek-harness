@@ -51,7 +51,8 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
         {"id": "preset-evaluation-parent", "name": "/opt/project/packages/preset/agent-preset/lib/index.js",
          "config": {"id": "evaluation-parent", "plugins": []}},
         {"id": "tool-rocq", "name": "/opt/project/packages/experimental/tool-rocq/lib/index.js",
-         "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args)}},
+         "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args),
+                    **({"compileFeedback": True} if config["rocq_compile_feedback"] else {})}},
     ]})
     if search_enabled:
         rows.append({"id": "llm-pi-ai", "config": {"providers": {"strata": {

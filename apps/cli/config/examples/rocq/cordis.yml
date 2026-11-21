@@ -5,3 +5,4 @@
         binary: !!js process.cwd() + '/packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe'
         cwd: !!js process.cwd()
         opamSwitch: coqstoq
+        compileFeedback: true

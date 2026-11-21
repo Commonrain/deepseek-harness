@@ -78,8 +78,8 @@ def mappings() -> list[str]:
     return [*result, '-Q', '/opt/qcp/Rocq/algorithms', 'Algorithms', '-R', 'benchmarks', 'PVbench']
 
 
-def task_template(goal: str, automatic: str, reference: str, module: str) -> tuple[str, list[str]]:
-    """Derive required residual statements from VC_Correct, never from reference bodies."""
+def task_template(goal: str, automatic: str, module: str) -> tuple[str, list[str]]:
+    """Derive residual slots and the source header from public benchmark inputs."""
     automatic_names = set(re.findall(
         rf'\b(?:Lemma|Theorem|Definition|Fact|Corollary)\s+({NAME})\b', mask_coq(automatic)))
     required, in_interface = [], False
@@ -99,22 +99,18 @@ def task_template(goal: str, automatic: str, reference: str, module: str) -> tup
                 raise ValueError(f'Unsupported VC_Correct member: {command[:120]}')
     if in_interface or not required or len({name for name, _ in required}) != len(required):
         raise ValueError('Expected distinct residual obligations in VC_Correct')
-    # Only imports and scope commands may survive from the manual reference module.
     imports, inside_proof = [], False
-    for source in (goal, reference):
-        inside_proof = False
-        for command in sentences(source):
-            if re.match(r'Proof\b', command):
-                inside_proof = True
-            elif re.fullmatch(r'(?:Qed|Defined|Abort|Admitted)\s*\.', command):
-                inside_proof = False
-            elif not inside_proof and re.match(
-                    r'(?:(?:From\s+[\w.\x27]+\s+)?Require\s+(?:Import\s+|Export\s+)?|'
-                    r'(?:Import|Export)\s+|(?:Local\s+|Global\s+)?(?:Open|Close)\s+Scope\s+)', command):
-                if '_proof_manual' in command:
-                    raise ValueError('Reference manual imports another manual answer')
-                if command not in imports:
-                    imports.append(command)
+    for command in sentences(goal):
+        if re.match(r'Proof\b', command):
+            inside_proof = True
+        elif re.fullmatch(r'(?:Qed|Defined|Abort|Admitted)\s*\.', command):
+            inside_proof = False
+        elif not inside_proof and re.match(
+                r'(?:(?:From\s+[\w.\x27]+\s+)?Require\s+(?:Import\s+|Export\s+)?|'
+                r'(?:Import|Export)\s+|(?:Local\s+|Global\s+)?(?:Open|Close)\s+Scope\s+)', command):
+            if '_proof_manual' in command:
+                raise ValueError('Public goal imports a manual answer')
+            imports.append(command)
     imports.extend([f'Require Import {module}_goal.', f'Require Import {module}_proof_auto.'])
     blocks = ['\n'.join(dict.fromkeys(imports)), '']
     for i, (name, proposition) in enumerate(required, 1):
@@ -184,7 +180,7 @@ def resolve_cases(repo: Path, selected: list[str]) -> list[str]:
 
 
 def dependencies(repo: Path, initial: dict[str, bytes]) -> dict[str, bytes]:
-    """Copy explicit PVbench imports transitively, refusing manual proof dependencies."""
+    """Copy public PVbench imports transitively without reference answers or their proof libraries."""
     files, pending = dict(initial), list(initial)
     while pending:
         relative = pending.pop()
@@ -208,6 +204,8 @@ def dependencies(repo: Path, initial: dict[str, bytes]) -> dict[str, bytes]:
                 continue
             if '_proof_manual' in path.name:
                 raise ValueError(f'Forbidden reference manual dependency: {relative}')
+            if path.name == 'proof_lib.v' and 'groundtruth' in path.parts:
+                raise ValueError(f'Forbidden reference proof library dependency: {relative}')
             source = repo / path
             if source.is_symlink() or not source.resolve().is_relative_to(repo.resolve()):
                 raise ValueError(f'Dataset dependency escapes checkout: {relative}')
@@ -230,7 +228,7 @@ class PVBench:
         auto = manual.with_name(stem + '_proof_auto.v')
         check = manual.with_name(stem + '_goal_check.v')
         module = 'PVbench.' + '.'.join(manual.parent.relative_to(repo / 'benchmarks').parts) + '.' + stem
-        template, obligations = task_template(goal.read_text(), auto.read_text(), manual.read_text(), module)
+        template, obligations = task_template(goal.read_text(), auto.read_text(), module)
         relative = manual.relative_to(repo).as_posix()
         files = {relative: template.encode()}
         for path in (goal, auto, check, root / 'problem.md', root / 'solution.c', root / 'rocq/solution_annotated.c'):
@@ -248,7 +246,7 @@ class PVBench:
                     'compile_args': mappings(), 'check_command': ['bash', 'check.sh', '--partial'],
                     'manuals': {relative: template}, 'obligations': obligations,
                     'files': {name: digest(data) for name, data in files.items()},
-                    'protocol': 'pvbench-t3-residual-goals-no-reference-tactics-v1'}
+                    'protocol': 'pvbench-t3-residual-goals-public-header-v2'}
         destination.mkdir(parents=True)
         for name, data in files.items():
             target = destination / 'workspace' / name

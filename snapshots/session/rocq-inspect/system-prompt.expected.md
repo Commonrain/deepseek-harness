@@ -7,6 +7,8 @@ Verify your work by running the code or tests. Keep answers brief and factual.
 
 Check the [exit code: N] marker on every bash result; investigate failures before moving on.
 
+Recognized Coq/Rocq builds may return a short status and compiler errors. Read the original log when the result provides a reference. A failure may include proof context from before the failing sentence. OK reports exit code 0. The command defines what was verified.
+
 Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Use offset and limit to read a line range or continue a large file.
 
 Read an existing file before overwriting it with write and prefer edit for targeted changes.

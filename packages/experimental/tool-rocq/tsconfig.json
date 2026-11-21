@@ -27,6 +27,12 @@
       "path": "../../sandbox/sandbox-policy"
     },
     {
+      "path": "../../spill/spill"
+    },
+    {
+      "path": "../../core/system-prompt"
+    },
+    {
       "path": "../../subprocess/subprocess"
     },
     {

@@ -97,7 +97,8 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     write_json(attempt / "relay-config/settings.json", settings)
     write_json(attempt / "config/task.json", metadata)
     write_json(attempt / "config/patch.json", patch(config, variant, templates, metadata["compile_args"]))
-    prompt = "" if probe else DATASETS[config["dataset"]].prompt(metadata, variant)
+    prompt_variant = variant if config["proof_tool_guidance"] else "native"
+    prompt = "" if probe else DATASETS[config["dataset"]].prompt(metadata, prompt_variant)
     (attempt / "prompt.txt").write_text(prompt)
     write_json(attempt / "config/runtime.json", {"variant": variant, "prompt": prompt,
                "max_seconds": config["max_seconds"], "probe": probe})

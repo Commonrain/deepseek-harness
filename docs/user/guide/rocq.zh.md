@@ -20,6 +20,8 @@ pnpm run build
 
 [示例 overlay](../../../apps/cli/config/examples/rocq/cordis.yml)选择上面构建的原生程序，通过 `opam exec --switch=coqstoq` 运行。路径以启动目录为基准，因此请保持当前目录为仓库根目录。
 
+此 overlay 也启用 Bash 中 Coq/Rocq 编译的精简反馈，可为编译错误附上证明上下文。在自己的配置中将 `compileFeedback` 设为 `false` 可保留 Bash 的常规输出。详见 [Rocq 包参考](../../../packages/experimental/tool-rocq/README.zh.md#use-this-package)。
+
 ```sh
 DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js web --patch apps/cli/config/examples/rocq/cordis.yml --no-open --port 0
 ```

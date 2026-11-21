@@ -12,6 +12,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { RocqResults } from './results.ts'
 import { applyCandidate, reviseCandidate } from './candidate.ts'
+import { registerCompileFeedback } from './compile-feedback.ts'
 import type { RocqTrialResponse } from './protocol.ts'
 import { renderTrial } from './render.ts'
 import { RocqPrefixCache } from './cache.ts'
@@ -65,6 +66,10 @@ export interface Config {
   resultIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
+  /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
+  compileFeedback?: boolean
+  /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
+  compileFeedbackTimeoutMs?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -75,6 +80,7 @@ export const Config: z<Config> = z.object({
   cacheEnabled: z.boolean().default(true), cacheMaxEntries: z.number().default(2), cacheIdleMs: z.number().default(300_000),
   resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
+  compileFeedback: z.boolean().default(false), compileFeedbackTimeoutMs: z.number().default(3_000),
 })
 
 type ResolvedConfig = Required<Omit<Config, 'opamSwitch' | 'projectRoot'>> & Pick<Config, 'opamSwitch' | 'projectRoot'>
@@ -114,9 +120,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (resolved[field] > 2_147_483_647) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
   if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
+  if (!Number.isSafeInteger(resolved.compileFeedbackTimeoutMs)
+    || resolved.compileFeedbackTimeoutMs < 1 || resolved.compileFeedbackTimeoutMs > 2_147_483_647) {
+    throw new Error('tool-rocq: compileFeedbackTimeoutMs must be a positive integer within the Node timer range')
+  }
   const results = new RocqResults(resolved.resultMaxEntries, resolved.resultIdleMs)
   const lifetime = new AbortController()
-  const active = new Set<Promise<string>>()
+  const active = new Set<Promise<unknown>>()
   let cache: RocqPrefixCache | undefined
   ctx.on('internal/plugin', (fiber) => {
     if (fiber === ctx.fiber && fiber.uid === null) lifetime.abort(new RocqProcessError('DISPOSED', 'rocq_inspect plugin was unloaded.'))
@@ -148,6 +158,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   lifetime.signal.throwIfAborted()
   if (resolved.cacheEnabled) cache = new RocqPrefixCache(ctx.subprocess, spec,
     { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
+  if (resolved.compileFeedback) registerCompileFeedback(ctx,
+    { ...spec, timeoutMs: Math.min(spec.timeoutMs, resolved.compileFeedbackTimeoutMs) }, lifetime.signal, active)
   const sandbox = ctx.get('sandboxPolicy')
   if (ctx.fs.sandboxMode !== undefined && !sandbox) throw new Error('tool-rocq: the mounted filesystem requires sandboxPolicy for candidate edits')
   const withAgent = async (exec: ToolRunContext, run: (agent: CallingAgent, signal: AbortSignal) => Promise<string>): Promise<string> => {

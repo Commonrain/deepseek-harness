@@ -13,6 +13,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LlmRuntime, { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '@deepseek-ai/dsh-spill'
 import LocalSubprocess from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -66,8 +67,37 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}, fixture = respons
     signal = new AbortController().signal) => executeToolFixture(ctx, { name: 'rocq_try', callId: ToolCallId('trial-call'), arguments: args, signal, agent })
   const apply = (args: unknown, signal = new AbortController().signal) =>
     executeToolFixture(ctx, { name: 'rocq_apply', callId: ToolCallId('apply-call'), arguments: args, signal, agent })
-  return { ctx, directory, argsFile, readyFile, call, trial, apply }
+  return { ctx, agent, directory, argsFile, readyFile, call, trial, apply }
 }
+
+describe('Bash compilation feedback', () => {
+  it.each([true, false])('only hides warning text after preserving the original result (storage available: %s)', async (available) => {
+    const { ctx, directory, agent } = await mount({ compileFeedback: true })
+    const warning = 'File "./Subject.v", line 1, characters 0-10:\nWarning: Deprecated import. [deprecated]'
+    const original = `[stderr]\n${warning}`
+    const value = { kind: 'foreground', cwd: directory, exitCode: 0, timedOut: false, aborted: false, signal: null,
+      stdout: { text: '', truncated: false }, stderr: { text: warning, truncated: false } }
+    const save = vi.fn((input: SaveTextSpill): Promise<SpillRef> => available
+      ? Promise.resolve({ locator: SpillLocator('/logs/rocq-build.txt'), bytes: Buffer.byteLength(input.content), retrievalHint: 'Use read.' })
+      : Promise.reject(new Error('Storage unavailable.')))
+    await ctx.plugin(class extends SpillStore {
+      saveText = save
+    })
+    ctx.effect(() => ctx.tools.register({ name: 'bash', description: 'Return captured compiler output.',
+      parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
+      output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: original }] },
+      execute: () => Promise.resolve(value),
+    }))
+    const callId = ToolCallId('compiler-call')
+    const result = await executeToolFixture(ctx, { name: 'bash', callId, arguments: { command: 'bash compile.sh' },
+      signal: new AbortController().signal, agent })
+    expect(result.value).toEqual(value)
+    expect(save).toHaveBeenCalledExactlyOnceWith({ owner: { sessionId: agent.session.id }, content: original, suggestedName: 'rocq-build.txt',
+      source: { kind: 'tool', toolName: 'bash', callId, label: 'original compiler output' } })
+    expect(result.content).toEqual([{ type: 'text', text: available
+      ? 'OK\n\nCompiler output summarized. Original log: /logs/rocq-build.txt. Use read.' : original }])
+  })
+})
 
 function trialReference(value: unknown): string {
   const reference = typeof value === 'string' ? value.match(/Result: ([a-f0-9]{64})/)?.[1] : undefined

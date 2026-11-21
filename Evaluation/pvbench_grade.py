@@ -109,6 +109,17 @@ def checked_files(metadata: dict, workspace: Path, partial: bool) -> dict[str, b
     return files
 
 
+def discard_preflight_target_artifacts(metadata: dict, workspace: Path) -> None:
+    """Keep precompiled dependencies without distributing artifacts built from admitted slots."""
+    for name in metadata['files']:
+        if name not in metadata['manuals'] and not name.endswith('_goal_check.v'):
+            continue
+        source = workspace / name
+        for suffix in ('.vo', '.vos', '.vok', '.glob'):
+            source.with_suffix(suffix).unlink(missing_ok=True)
+        source.with_name(f'.{source.stem}.aux').unlink(missing_ok=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['preflight', 'grade', 'feedback'])
@@ -126,8 +137,8 @@ def main() -> None:
         workspace = Path('/submission') if args.mode == 'grade' else args.workspace
         files = checked_files(metadata, workspace, partial)
         if args.mode == 'preflight':
-            # These public compiler outputs are copied into each attempt for direct coqc/inspection.
             result = compile_sources(workspace, metadata, args.seconds, partial=True)
+            discard_preflight_target_artifacts(metadata, workspace)
         else:
             with tempfile.TemporaryDirectory(prefix='pvbench-grade-') as temporary:
                 root = Path(temporary)

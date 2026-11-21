@@ -4,4 +4,5 @@
       config:
         binary: !!js process.execPath
         cwd: !!js process.cwd()
+        compileFeedback: true
         binaryArgs: ['./response.mjs', '--fixture-response', './response.json', '--fixture-failure', './failure.json']

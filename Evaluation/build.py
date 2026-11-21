@@ -26,9 +26,12 @@ def build(config: dict, dependencies_from: Path | None = None) -> None:
         raise ValueError("opam must resolve a concrete switch prefix")
     shutil.copytree(prefix, context / "coq-env", symlinks=True,
                     ignore=shutil.ignore_patterns(".opam-switch"))
-    # git's file list excludes credentials, datasets, and ignored host outputs.
+    # Ship the harness source without host evaluation notes, case lists or launchers.
+    # The minimal evaluation runtime is staged separately below.
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPO).decode().split("\0")
     for name in filter(None, names):
+        if name.startswith("Evaluation/"):
+            continue
         source = REPO / name
         if not source.is_file() and not source.is_symlink():
             continue

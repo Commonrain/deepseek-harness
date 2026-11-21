@@ -20,6 +20,8 @@ The [native backend instructions](../../../packages/experimental/tool-rocq/nativ
 
 The [example overlay](../../../apps/cli/config/examples/rocq/cordis.yml) selects the native binary built above and runs it through `opam exec --switch=coqstoq`. Its paths use the launch directory, so keep the repository root as your current directory.
 
+The overlay also enables compact feedback for Bash Coq/Rocq builds and can attach the proof context to a compiler error. Set `compileFeedback: false` in your copy to keep regular Bash output. See the [Rocq package reference](../../../packages/experimental/tool-rocq/README.md#use-this-package).
+
 ```sh
 DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js web --patch apps/cli/config/examples/rocq/cordis.yml --no-open --port 0
 ```

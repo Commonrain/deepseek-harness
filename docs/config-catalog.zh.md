@@ -4369,7 +4369,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-rocq`
 
 - `inject`: `tools` · `subprocess` · `fs` · `workingDirectory`
-- `source`: [`packages/experimental/tool-rocq/src/index.ts:29`](../packages/experimental/tool-rocq/src/index.ts)
+- `source`: [`packages/experimental/tool-rocq/src/index.ts:30`](../packages/experimental/tool-rocq/src/index.ts)
 
 ```ts config-catalog
 /** Native toolchain selection and explicit acquisition/execution budgets. */
@@ -4412,6 +4412,10 @@ export interface Config {
   resultIdleMs?: number
   /** Native stderr diagnostic tail (default 64000 bytes). */
   maxStderrBytes?: number
+  /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
+  compileFeedback?: boolean
+  /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
+  compileFeedbackTimeoutMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-rocq -->

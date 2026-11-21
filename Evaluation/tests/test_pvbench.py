@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import load_config, HERE
 from datasets import DATASETS, TOOLS_PROMPT
 from pvbench import task_template, validate_manual, resolve_cases, dependencies, digest, mask_coq
-from pvbench_grade import checked_files, build_order
+from pvbench_grade import checked_files, build_order, discard_preflight_target_artifacts
 
 GOAL = '''Require Import Coq.Init.Logic.
 Definition subject := True.
@@ -32,16 +32,39 @@ Lemma proof_of_subject : subject. Proof. exact I. Qed.
 
 class PVBenchTests(unittest.TestCase):
     def template(self):
-        return task_template(GOAL, AUTO, REFERENCE, 'PVbench.Example.test')[0]
+        return task_template(GOAL, AUTO, 'PVbench.Example.test')[0]
 
     def test_residual_goals_exclude_tactics_comments_helpers_and_split_proofs(self):
-        template, names = task_template(GOAL, AUTO, REFERENCE, 'PVbench.Example.test')
+        template, names = task_template(GOAL, AUTO, 'PVbench.Example.test')
         self.assertEqual(names, ['proof_of_subject'])
         self.assertIn('Lemma proof_of_subject : subject.', template)
         for forbidden in ('Ltac', 'secret', 'hidden_helper', 'exact I', 'reference-only',
                           'proof_of_subject_split_goal', 'Lemma proof_of_automatic'):
             self.assertNotIn(forbidden, template)
         self.assertEqual(template.count('Admitted.'), 1)
+
+    def test_preparation_does_not_read_manual_answer_imports_or_bodies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rocq = root / 'benchmarks/Task/rocq'
+            rocq.mkdir(parents=True)
+            for name, source in {'test_goal.v': GOAL, 'test_proof_auto.v': AUTO,
+                                 'test_goal_check.v': 'Require Import PVbench.Task.rocq.test_proof_manual.',
+                                 'solution_annotated.c': ''}.items():
+                (rocq / name).write_text(source)
+            for name in ('problem.md', 'solution.c'):
+                (rocq.parent / name).touch()
+            answer = rocq / 'test_proof_manual.v'
+            answer.write_text(REFERENCE + '\nRequire Import PVbench.HiddenLibrary.\nLocal Open Scope string.')
+            (root / 'benchmarks/HiddenLibrary.v').write_text('Definition hint := True.')
+            config = {'pvbench_path': str(root), 'grade_seconds': 60}
+            adapter = DATASETS['pvbench']
+            before = adapter.prepare(config, 'Task', root / 'first')
+            answer.write_bytes(b'\xff')
+            self.assertEqual(before, adapter.prepare(config, 'Task', root / 'second'))
+            self.assertNotIn('benchmarks/HiddenLibrary.v', before['files'])
+            self.assertNotIn('HiddenLibrary', before['manuals'][before['target']])
+            self.assertNotIn('Open Scope string', before['manuals'][before['target']])
 
     def test_only_slot_proofs_can_change_and_bypasses_are_rejected(self):
         template = self.template()
@@ -61,11 +84,11 @@ class PVBenchTests(unittest.TestCase):
                 validate_manual(template, solved.replace('exact I.', body))
 
     def test_unsupported_interface_and_manual_imports_fail_closed(self):
-        for goal, reference in ((GOAL.replace('Axiom proof_of_subject : subject.',
-                                'Axiom proof_of_subject : forall x, x = x.'), REFERENCE),
-                                (GOAL, 'Require Import PVbench.Other_proof_manual.')):
+        for goal in (GOAL.replace('Axiom proof_of_subject : subject.',
+                                  'Axiom proof_of_subject : forall x, x = x.'),
+                     'Require Import PVbench.Other_proof_manual.\n' + GOAL):
             with self.assertRaises(ValueError):
-                task_template(goal, AUTO, reference, 'PVbench.test')
+                task_template(goal, AUTO, 'PVbench.test')
         self.assertEqual(mask_coq('"(* quoted *)" (* nested (* x *) *) kept').strip(), 'kept')
         with self.assertRaises(ValueError):
             mask_coq('(* unterminated')
@@ -88,6 +111,20 @@ class PVBenchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'escapes'):
                 checked_files(metadata, root, False)
 
+    def test_agent_receives_precompiled_dependencies_without_admitted_target_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = ('goal.v', 'subject_proof_manual.v', 'subject_goal_check.v')
+            for name in sources:
+                source = root / name
+                for suffix in ('.v', '.vo', '.vos', '.vok', '.glob'):
+                    source.with_suffix(suffix).touch()
+                (root / f'.{source.stem}.aux').touch()
+            metadata = {'files': dict.fromkeys(sources), 'manuals': {'subject_proof_manual.v': ''}}
+            discard_preflight_target_artifacts(metadata, root)
+            self.assertEqual({path.name for path in root.iterdir()},
+                             {*sources, 'goal.vo', 'goal.vos', 'goal.vok', 'goal.glob', '.goal.aux'})
+
     def test_dependencies_never_copy_another_reference_manual(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -100,6 +137,11 @@ class PVBenchTests(unittest.TestCase):
             (lib / 'answer_proof_manual.v').write_text('Lemma answer : True. Proof. exact I. Qed.')
             with self.assertRaisesRegex(ValueError, 'Forbidden reference manual'):
                 dependencies(root, {'benchmarks/Task/goal.v': b'Require Import PVbench.Shared.answer_proof_manual.'})
+            groundtruth = lib / 'groundtruth'
+            groundtruth.mkdir()
+            (groundtruth / 'proof_lib.v').write_text('Lemma support : True. Proof. exact I. Qed.')
+            with self.assertRaisesRegex(ValueError, 'Forbidden reference proof library'):
+                dependencies(root, {'benchmarks/Task/goal.v': b'Require Import PVbench.Shared.groundtruth.proof_lib.'})
 
     def test_case_paths_and_coqdep_cannot_escape_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
