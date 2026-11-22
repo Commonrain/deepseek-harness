@@ -29,21 +29,31 @@ let line_end source line =
   if finish > source.lines.(line) && source.text.[finish - 1] = '\r'
   then finish - 1 else finish
 
-let offset source ~line ~column =
-  if line < 1 || column < 1 || line > Array.length source.lines then
+type cursor = In_line of int | Past_column of int | Past_line
+
+let cursor source ~line ~column =
+  if line < 1 || column < 1 then
     Errors.raise_error "INVALID_POSITION" "Line and column must identify a position in the file, starting from one.";
-  let start = source.lines.(line - 1) in
-  let finish = line_end source (line - 1) in
-  let decoder = Uutf.decoder ~encoding:`UTF_8
-      (`String (String.sub source.text start (finish - start))) in
-  let rec seek remaining =
-    if remaining = 0 then start + Uutf.decoder_byte_count decoder
-    else match Uutf.decode decoder with
-      | `Uchar _ -> seek (remaining - 1)
-      | `End -> Errors.raise_error "INVALID_POSITION" "Column is beyond the end of the requested line."
-      | `Malformed _ | `Await -> assert false
-  in
-  seek (column - 1)
+  if line > Array.length source.lines then Past_line
+  else
+    let start = source.lines.(line - 1) in
+    let finish = line_end source (line - 1) in
+    let decoder = Uutf.decoder ~encoding:`UTF_8
+        (`String (String.sub source.text start (finish - start))) in
+    let rec seek remaining =
+      if remaining = 0 then In_line (start + Uutf.decoder_byte_count decoder)
+      else match Uutf.decode decoder with
+        | `Uchar _ -> seek (remaining - 1)
+        | `End -> Past_column finish
+        | `Malformed _ | `Await -> assert false
+    in
+    seek (column - 1)
+
+let offset source ~line ~column =
+  match cursor source ~line ~column with
+  | In_line byte -> byte
+  | Past_column _ -> Errors.raise_error "INVALID_POSITION" "Column is beyond the end of the requested line."
+  | Past_line -> Errors.raise_error "INVALID_POSITION" "Line and column must identify a position in the file, starting from one."
 
 let position source byte =
   let rec locate lo hi =

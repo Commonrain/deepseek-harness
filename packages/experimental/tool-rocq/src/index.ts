@@ -228,7 +228,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try Coq/Rocq code before a source statement or at EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.',
+    description: 'Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.',
     parameters: {
       result: { type: 'string', description: 'Read a retained trial without execution. Supply selectors only; omit file, line, column and code.' },
       base: { type: 'string', description: 'Retained trial reference to revise and execute again. Omit file, line, column, code and result.' },
@@ -238,8 +238,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       goals: { type: 'object', additionalProperties: false, description: 'Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.',
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
       file: { type: 'string', description: 'Coq/Rocq .v source file, absolute or session-relative.' },
-      line: { type: 'integer', description: 'One-based line inside the statement to replace, or EOF.' },
-      column: { type: 'integer', description: 'One-based Unicode scalar column inside that statement, or EOF.' },
+      line: { type: 'integer', description: 'One-based line of the statement to replace. A line beyond the file appends at EOF.' },
+      column: { type: 'integer', description: 'One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line.' },
       code: { type: 'string', description: 'One or more complete Coq sentences to try. May leave goals open.' },
       steps: { type: 'object', additionalProperties: false, description: `Optional inclusive candidate-sentence interval to trace, at most ${resolved.maxTraceSteps} sentences; omit for final state only.`,
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
@@ -294,7 +294,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_apply',
-    description: 'Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or append at EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.',
+    description: 'Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or insert at the tested line end or EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.',
     parameters: {
       candidate: { type: 'string', required: true, description: 'Result reference from an accepted trial in this agent.' },
       end: { type: 'object', additionalProperties: false, description: 'Optional exclusive end of the replaced source range, at a sentence boundary.',

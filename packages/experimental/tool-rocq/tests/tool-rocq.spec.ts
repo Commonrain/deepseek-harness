@@ -488,6 +488,23 @@ it.runIf(process.env.ROCQ_NATIVE_BINARY).each([false, true])('checks revised sou
   expect((await trial({ result: replaced })).value).toContain('not re-executed')
 })
 
+it.runIf(process.env.ROCQ_NATIVE_BINARY).each([false, true])('writes past-column and past-line trials at their tested insertion points (cache=%s)', async (cacheEnabled) => {
+  const { trial, apply, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [], cacheEnabled,
+    ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+  const path = join(directory, 'Subject.v')
+  const before = 'Goal True. Proof. (* α *)\r\nQed.\r\n'
+  await writeFile(path, before)
+  const inline = await trial({ file: 'Subject.v', line: 1, column: 999, code: 'exact I.' })
+  expect(inline.value).toContain('no remaining goals')
+  expect(await readFile(path, 'utf8')).toBe(before)
+  expect((await apply({ candidate: trialReference(inline.value) })).isError).toBe(false)
+  const after = 'Goal True. Proof. (* α *) exact I.\r\nQed.\r\n'
+  expect(await readFile(path, 'utf8')).toBe(after)
+  const tail = await trial({ file: 'Subject.v', line: 999, column: 999, code: 'Check True.' })
+  expect((await apply({ candidate: trialReference(tail.value) })).isError).toBe(false)
+  expect(await readFile(path, 'utf8')).toBe(after + 'Check True.\r\n')
+})
+
 it('reports prefix cleanup failure through the owning plugin lifecycle', async () => {
   const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
   const { ctx, trial } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })

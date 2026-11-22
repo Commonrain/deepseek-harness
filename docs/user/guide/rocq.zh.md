@@ -48,7 +48,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 
 ## 试验候选证明代码
 
-同一个 overlay 会注册 `rocq_try`；需要同时重新构建原生可执行文件和 DSH。传入 `file`、待替换语句内从一开始的 `line`/Unicode 标量 `column`，以及包含一条或多条完整语句的 `code`。试验从该语句执行前开始，忽略原来的后续内容；EOF 表示追加。例如：
+同一个 overlay 会注册 `rocq_try`；需要同时重新构建原生可执行文件和 DSH。传入 `file`、待替换语句内从一开始的 `line`/Unicode 标量 `column`，以及包含一条或多条完整语句的 `code`。试验从该语句执行前或插入位置开始。列号超过行尾光标位置时在本行末尾插入。行号超出文件时在文件末尾追加。例如：
 
 ```json
 {"file":"packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v","line":3,"column":5,"code":"intros P HP. exact HP."}
@@ -56,4 +56,4 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com/anthropic node apps/cli/lib/bin.js he
 
 初始目标为 `forall P : Prop, P -> P`；试验引入 `P` 和 `HP`，然后留下没有剩余目标的开放证明。它不会执行原来的 `exact HP.` 或 `Qed.`。候选错误返回失败语句、候选内坐标和最后有效状态；更早的前缀失败会阻止试验。连续候选在隔离的子进程中运行，继承真实前缀环境，且不会应用候选源码修改。试验不是最终证明检查：需另行应用选中代码并编译完整定理。prover 状态会被丢弃；tactic/插件的外部 I/O 不回滚。共用配置控制取消、进程/输出限制和整次调用时限。默认缓存未变化的前缀；报告注明未命中、命中或跳过。使用[适配器缓存选项](../../../packages/experimental/tool-rocq/README.zh.md#use-this-package)调整保留策略或关闭复用。默认报告提供有长度上限的多目标总览，完全相同的上下文前缀只显示一次。用 `goals: {"start": 2, "end": 4}` 选择目标区间，或 `goal: 2` 选择单个目标。每次试验返回 `Result: <reference>`；调用 `rocq_try({"result":"<reference>","goal":2})` 可读取该试验而不重跑候选，此时省略文件、位置和代码。加入 `hypotheses: {"start": 1, "end": 8}` 可分页读取上下文而不重复结论，或单独用 `steps: {"start": 2, "end": 3}` 读取语句变化（Proof/Qed 和 bullet 也计数）。新试验始终执行完整候选。步骤选择不能与目标/上下文选择混用；目标区间不能与单目标或假设选择混用。快照读取标明源码版本和原耗时，可能与当前源码不同；引用过期或被淘汰时直接报错，绝不隐式重跑。快照仅在调用 agent 和插件生命周期内有效；保留策略见[适配器选项](../../../packages/experimental/tool-rocq/README.zh.md#use-this-package)。`maxTraceSteps` 默认 5；`maxReportChars` 限制每份报告的 Unicode 字符数，默认 4000、最小 512，截断明确标记。
 
-用 `rocq_try({base: "<reference>", append: "exact HP."})` 扩展保留的候选，或传入 `replace: {old_string, new_string}` 替换唯一一处匹配。保存前读取受影响的源码。用 `rocq_apply({candidate: "<accepted reference>"})` 替换所选语句。替换多条语句时传入排他的 `end: {line, column}`。保存后编译整个项目，检查完整证明。
+用 `rocq_try({base: "<reference>", append: "exact HP."})` 扩展保留的候选，或传入 `replace: {old_string, new_string}` 替换唯一一处匹配。保存前读取受影响的源码。用 `rocq_apply({candidate: "<accepted reference>"})` 替换所选语句，或在试验所用的行尾或文件末尾插入。替换多条语句时传入排他的 `end: {line, column}`。保存后编译整个项目，检查完整证明。

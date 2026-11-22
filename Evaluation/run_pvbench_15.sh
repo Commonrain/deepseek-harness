@@ -21,7 +21,7 @@ Path(sys.argv[1]).write_text(json.dumps(config))
 PY
 
 python3 Evaluation/run.py run --config "$config" \
-  --variants native tools --repeats 1 --jobs 1 --cases \
+  --variants native tools --repeats 5 --jobs 15 --cases \
   Algorithms/insertion_sort \
   Algorithms/merging_stones \
   Algorithms/Floyd_adjacency_matrix_ptr \

@@ -7,7 +7,15 @@ type failure = { phase : string; code : string; message : string; details : Yojs
 let run ?checkpoint (options : Inspect.options) code =
   let {Inspect.source; project; line; column; max_events; check_cancelled; _} = options in
   let started = Unix.gettimeofday () in
-  let position = Source.offset source ~line ~column in
+  let eof = String.length source.text in
+  let position, inline = match Source.cursor source ~line ~column with
+    | In_line byte -> byte, false
+    | Past_column byte -> byte, true
+    | Past_line -> eof, false in
+  let insertion = inline || position = eof in
+  let prefix_source =
+    if insertion && position < eof then Source.of_text source.path (Source.slice source 0 position)
+    else source in
   let injections = Project.initialize project in
   Sys.catch_break true;
   Driver.configure ();
@@ -61,18 +69,20 @@ let run ?checkpoint (options : Inspect.options) code =
             details = `Assoc ["sentence", value; "diagnostics", `List diagnostics]};
           if phase = "candidate" then records := `Assoc ["sentence", value;
             "status", `String "error"; "delta", `Null; "diagnostics", `List diagnostics] :: !records in
-    let stream, parser = Interpreter.make_parser source 0 in
+    let stream, parser = Interpreter.make_parser prefix_source 0 in
     let index = ref 0 in
     let rec locate () =
       step_budget ();
       let first = Stream.count stream in
       match capture (fun () -> Interpreter.next parser) with
       | Ok None ->
-          if position = String.length source.text then Some (position, `Null)
+          if insertion then
+            let anchor = if inline then Source.range source position position else `Null in
+            Some (position, anchor)
           else Errors.raise_error "NO_SENTENCE" "The requested position is in whitespace or a standalone comment, not a Rocq sentence."
       | Ok (Some ast) ->
           let a, b = Loc.unloc (Stdlib.Option.get ast.CAst.loc) in
-          if position <> String.length source.text && a <= position && position <= b then
+          if not insertion && a <= position && position <= b then
             Some (a, Source.range source a b)
           else if position < a then
             Errors.raise_error "NO_SENTENCE" "The requested position is in whitespace or a standalone comment, not a Rocq sentence."
@@ -82,11 +92,11 @@ let run ?checkpoint (options : Inspect.options) code =
             if !failure <> None then None else locate ()
           end
       | Error captured ->
-          let last = min (String.length source.text) (Stream.count stream) in
-          if position <> String.length source.text && first <= position && position <= last then
+          let last = min (String.length prefix_source.text) (Stream.count stream) in
+          if not insertion && first <= position && position <= last then
             Some (first, Source.bounded_range source first last)
           else begin
-            let message, range = error_json source captured first last in
+            let message, range = error_json prefix_source captured first last in
             failure := Some {phase = "prefix"; code = "PARSE_ERROR"; message; details = `Assoc ["range", range]};
             None
           end in
@@ -95,7 +105,8 @@ let run ?checkpoint (options : Inspect.options) code =
     let prefix_done = Unix.gettimeofday () in
     let start, anchor = match selected with Some value -> value | None -> position, `Null in
     let complete ~started ~prefix_done code =
-      let virtual_source = Source.of_text source.path (String.sub source.text 0 start ^ "\n" ^ code ^ "\n") in
+      let separator = if inline then " " else "\n" in
+      let virtual_source = Source.of_text source.path (Source.slice source 0 start ^ separator ^ code ^ "\n") in
       let candidate_start = start + 1 in
       (match selected with
       | None -> ()

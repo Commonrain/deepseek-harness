@@ -136,13 +136,13 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 
 ## 试验候选代码
 
-传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验；EOF 表示追加。原选中语句及后缀不参与语法阶段或证明执行。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。 指定 `--expect-source-version VERSION` 会在单次试验执行前核对源码字节。版本不匹配时返回 `SOURCE_CHANGED`。
+传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验。列号超过行尾光标位置时在本行末尾插入。行号超出文件时在文件末尾追加。试验只执行源码前缀和候选。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。 指定 `--expect-source-version VERSION` 会在单次试验执行前核对源码字节。版本不匹配时返回 `SOURCE_CHANGED`。
 
 ```sh
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```
 
-试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。在 EOF 或前缀失败导致无法定位选中语句时，`anchor` 为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。
+试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。`anchor` 为语句范围或行尾插入的空范围。在文件末尾追加或前缀失败导致无法定位目标时为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。
 
 ## 复用试验前缀
 

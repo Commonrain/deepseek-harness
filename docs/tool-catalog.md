@@ -2542,7 +2542,7 @@ Reads or changes the calling Session directory. Existing shells and processes re
 
 ### `rocq_apply`
 
-Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or append at EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.
+Save the exact text of an accepted rocq_try candidate to its original source. Rechecks the candidate in the current project. By default replace the selected source sentence or insert at the tested line end or EOF. To replace multiple sentences, pass the exclusive end of the original range. Read the affected source before applying. Compile the saved project to verify the complete proof.
 
 ```json
 {
@@ -2620,7 +2620,7 @@ Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimenta
 
 ### `rocq_try`
 
-Try Coq/Rocq code before a source statement or at EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.
+Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.
 
 ```json
 {
@@ -2678,11 +2678,11 @@ Try Coq/Rocq code before a source statement or at EOF. Supply file, line, column
     },
     "line": {
       "type": "integer",
-      "description": "One-based line inside the statement to replace, or EOF."
+      "description": "One-based line of the statement to replace. A line beyond the file appends at EOF."
     },
     "column": {
       "type": "integer",
-      "description": "One-based Unicode scalar column inside that statement, or EOF."
+      "description": "One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line."
     },
     "code": {
       "type": "string",

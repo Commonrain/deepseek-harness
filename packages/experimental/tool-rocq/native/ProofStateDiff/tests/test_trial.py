@@ -90,6 +90,37 @@ class TrialTests(unittest.TestCase):
                 self.assertEqual(result['lastSuccessfulState']['proof']['goals'][0]['goal'], 'P')
                 self.assertGreater(result['error']['details']['range']['start']['column'], 0)
 
+    def test_past_column_inserts_after_the_complete_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'Subject.v'
+            first = 'Goal True. Proof. (* α *)'
+            path.write_bytes((first + '\r\nQed.\r\n').encode())
+            result = self.trial(path, 'exact I.', line=1, column=999)
+            point = {'line': 1, 'column': len(first) + 1, 'byte': len(first.encode())}
+            self.assertEqual(result['anchor'], {'start': point, 'end': point})
+            self.assertEqual(result['candidateStart']['line'], 1)
+            self.assertEqual(result['state']['proof']['goals'], [])
+
+    def test_past_column_inside_a_multiline_sentence_fails_before_the_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'Subject.v'
+            path.write_text('Goal\n  True.\n')
+            result = self.trial(path, 'Check True.', line=1, column=999, expected=3)
+            self.assertEqual(result['error']['phase'], 'prefix')
+            self.assertEqual(result['error']['code'], 'PARSE_ERROR')
+            self.assertEqual(result['changes'], [])
+
+    def test_past_file_appends_with_or_without_a_final_newline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'Subject.v'
+            for source in ('Goal True.\nProof.', 'Goal True.\nProof.\n', ''):
+                with self.subTest(source=source):
+                    path.write_text(source)
+                    code = 'exact I. Qed.' if source else 'Goal True. exact I. Qed.'
+                    result = self.trial(path, code, line=999, column=999)
+                    self.assertIsNone(result['anchor'])
+                    self.assertIsNone(result['state']['proof'])
+
     def test_chdir_prefix_is_applied_once_and_anchor_and_suffix_are_not_applied(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -2548,7 +2548,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 ### `rocq_apply`
 
-将已接受的 rocq_try 候选原文写回原文件。写入前在当前工程重新检查候选。默认替换选中的源语句，EOF 试验则追加。替换多条语句时，传入原范围的排他结束位置。应用前读取受影响的源码。保存后编译项目以验证完整证明。
+将已接受的 rocq_try 候选原文写回原文件。写入前在当前工程重新检查候选。默认替换选中的源语句，或在试验所用的行尾或文件末尾插入。替换多条语句时，传入原范围的排他结束位置。应用前读取受影响的源码。保存后编译项目以验证完整证明。
 
 ```json
 {
@@ -2626,7 +2626,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在源语句之前或 EOF 处试验 Coq/Rocq 代码。新试验需提供 file、line、column 和 code。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可以读取冻结的反馈；无需重新执行。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。运行高成本自动化或构造 witness 前，比较逻辑分支和可用假设或引理。
+在源语句、行尾或文件末尾试验 Coq/Rocq 代码。新试验需提供 file、line、column 和 code。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可以读取冻结的反馈；无需重新执行。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。运行高成本自动化或构造 witness 前，比较逻辑分支和可用假设或引理。
 
 ```json
 {
@@ -2684,11 +2684,11 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     },
     "line": {
       "type": "integer",
-      "description": "One-based line inside the statement to replace, or EOF."
+      "description": "One-based line of the statement to replace. A line beyond the file appends at EOF."
     },
     "column": {
       "type": "integer",
-      "description": "One-based Unicode scalar column inside that statement, or EOF."
+      "description": "One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line."
     },
     "code": {
       "type": "string",

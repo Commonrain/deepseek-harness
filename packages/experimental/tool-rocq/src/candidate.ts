@@ -41,10 +41,10 @@ function sourceOffset(source: string, position: Position): number {
 }
 
 /**
- * Replace the selected source statement or a larger explicit range starting there.
+ * Insert at a line end or EOF, or replace the selected statement or explicit range.
  * @param source - Exact source verified against the trial version.
  * @param code - Complete retained candidate text.
- * @param anchor - Native statement coordinates, or null for an EOF trial.
+ * @param anchor - Native statement range, empty range at a line end, or null at EOF.
  * @param end - Optional exclusive replacement end in the original source.
  * @returns Source with the candidate written and the surrounding bytes preserved.
  * @throws When the end falls outside the source or before the selected statement ends.
@@ -59,7 +59,8 @@ export function applyCandidate(source: string, code: string, anchor: { start: Po
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
   const prefix = source.slice(0, start)
   const suffix = source.slice(stop)
-  const before = prefix && !/\s$/u.test(prefix) && !/^\s/u.test(code) ? newline : ''
+  const separator = anchor !== null && start === minimum ? ' ' : newline
+  const before = prefix && !/\s$/u.test(prefix) && !/^\s/u.test(code) ? separator : ''
   const after = !/\s$/u.test(code) && !/^\s/u.test(suffix) ? newline : ''
   return prefix + before + code + after + suffix
 }
