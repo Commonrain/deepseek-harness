@@ -63,19 +63,20 @@ const availability = {
 }
 
 /**
- * Render declarations first and one explicit source expansion within the report limit.
+ * Put each usable Rocq reference first and bound the report, including any requested source expansion.
  * @param response - Validated successful lookup response.
  * @param request - Requested source view.
  * @param maxChars - Unicode character budget.
- * @returns A readable report with explicit truncation and provenance.
+ * @returns A report with usable references, source locations, and truncation notices when applicable.
  */
 export function renderLookup(
   response: Extract<LookupResponse, { status: 'ok' }>, request: LookupRequest, maxChars: number,
 ): string {
   const blocks = response.matches.map((match) => {
     const entry = match.source
-    const lines = [`${match.name} — ${availability[match.availability]}`]
-    if (match.reference && match.reference !== match.name) lines.push(`Reference: ${match.reference}`)
+    const reference = match.availability === 'available' ? match.reference : null
+    const lines = reference ? [`Use: ${reference}`] : [`${match.name} — ${availability[match.availability]}`]
+    if (reference && reference !== match.name) lines.push(`Declaration: ${match.name}`)
     if (match.signature) lines.push(match.signature)
     if (match.arguments) lines.push(match.arguments)
     if (match.availability === 'requires-import' && match.module) lines.push(`Module to require: ${match.module}`)

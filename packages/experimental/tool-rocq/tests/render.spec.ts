@@ -1,10 +1,31 @@
 /** Model-visible proof reports from real native response fixtures. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { renderLookup } from '../src/lookup.ts'
 import { parseResponse } from '../src/protocol.ts'
 import { diagnosticText, renderResponse } from '../src/render.ts'
 
 const fixture = (name: string) => parseResponse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'))
+
+it('leads with usable references and labels declarations found outside the active environment', () => {
+  const declaration = { signature: 'True', arguments: null, source: null, module: null }
+  const report = renderLookup({
+    schemaVersion: 1, operation: 'lookup', status: 'ok', sourceVersion: 'md5:fixture',
+    environmentError: null, sourceSearch: 'declarations', limited: false,
+    matches: [
+      { ...declaration, name: 'Library.Main.shared', reference: 'Main.shared', availability: 'available' },
+      { ...declaration, name: 'Library.Other.shared', reference: 'Library.Other.shared', availability: 'available' },
+      { ...declaration, name: 'Library.External.shared', reference: null, availability: 'requires-import', signature: null, module: 'Library.External' },
+      { ...declaration, name: 'Library.Unbuilt.shared', reference: null, availability: 'source-only', signature: null },
+    ],
+  }, { scope: 'project' }, 4000)
+  expect(report.split('\n\n').slice(0, 4)).toEqual([
+    'Use: Main.shared\nDeclaration: Library.Main.shared\nTrue',
+    'Use: Library.Other.shared\nTrue',
+    'Library.External.shared — Compiled source match. Load the module before use\nModule to require: Library.External',
+    'Library.Unbuilt.shared — Source declaration. Availability is unverified',
+  ])
+})
 
 describe('compact Rocq proof reports', () => {
   it('shows only the initial state, executed sentence, observed changes and current state', () => {

@@ -415,7 +415,7 @@ it.runIf(process.env.ROCQ_NATIVE_BINARY)('looks up a declaration through the rea
   })
   const declaration = await lookup(['identity', 'not_a_declaration'])
   expect(declaration.error).toBeUndefined()
-  expect(declaration.value).toContain('Subject.identity — Available at this position')
+  expect(declaration.value).toMatch(/^Use: identity\nDeclaration: Subject\.identity\n/)
   expect(declaration.value).not.toContain('exact I.')
   const expanded = await lookup(['Subject.identity'], 'proof')
   expect(expanded.error).toBeUndefined()

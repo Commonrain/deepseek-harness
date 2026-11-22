@@ -97,7 +97,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-给出 `file`、`line`、`column`，查询语句之前的环境。用 `names` 精确找名字，或组合 `pattern`、`symbols`、`module`、`goal` 搜索。可用的结果给出 Rocq 能解析的引用、签名和隐式参数。`scope: project` 同时查项目根目录及显式注册的 Coq 映射中的源码。匹配的编译索引可以帮助识别待导入声明。仅在源码中找到的结果注明可用性未验证。指定一个全限定名并传入 `view: proof` 或 `view: definition` 可以展开源码正文。源码缺失或不匹配时，prover 返回的签名仍可使用。
+给出 `file`、`line`、`column`，查询语句之前的环境。用 `names` 精确找名字，或组合 `pattern`、`symbols`、`module`、`goal` 搜索。每条可用结果以 `Use:` 开头，给出 Rocq 在该位置能解析的准确引用。结果包含签名和隐式参数，声明全名与可用引用不同时也会列出。`scope: project` 同时查项目根目录及显式注册的 Coq 映射中的源码。匹配的编译索引可以帮助识别待导入声明。仅在源码中找到的结果注明可用性未验证。指定一个全限定名并传入 `view: proof` 或 `view: definition` 可以展开源码正文。源码缺失或不匹配时，prover 返回的签名仍可使用。
 
 #### Token 影响
 

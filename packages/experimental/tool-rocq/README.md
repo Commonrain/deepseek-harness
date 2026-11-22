@@ -97,7 +97,7 @@ The schema stays stable while the registration remains unchanged. Reports append
 
 #### What the model sees
 
-Provide `file`, `line`, and `column` to query the environment before a sentence. Use `names` for exact names, or combine `pattern`, `symbols`, `module`, or `goal` for discovery. Available results identify the reference Rocq can resolve and print the signature and implicit arguments. `scope: project` adds source declarations from the project root and its explicit registered Coq mappings. Matching compiler indexes identify import candidates. Source-only results identify a declaration whose availability is unverified. Use one fully qualified name with `view: proof` or `view: definition` to expand its source body. Missing or mismatched source does not change the signature retrieved from the prover.
+Provide `file`, `line`, and `column` to query the environment before a sentence. Use `names` for exact names, or combine `pattern`, `symbols`, `module`, or `goal` for discovery. Each available result starts with `Use:` and the exact reference Rocq resolves at that position. The result includes the signature, implicit arguments, and the declaration's full name when it differs from the usable reference. `scope: project` adds source declarations from the project root and its explicit registered Coq mappings. Matching compiler indexes identify import candidates. Source-only results identify a declaration whose availability is unverified. Use one fully qualified name with `view: proof` or `view: definition` to expand its source body. Missing or mismatched source does not change the signature retrieved from the prover.
 
 #### Token effect
 
