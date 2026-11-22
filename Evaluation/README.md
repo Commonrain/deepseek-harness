@@ -100,6 +100,7 @@ Edit [config.example.json](config.example.json) through your ignored `config.loc
 | `enable_proof_search` | Default `false`. Set `true` to expose the local `proof_search` tool in the enhanced group |
 | `proof_tool_guidance` | Default `true`. Set `false` to give both profiles the common task prompt without the proof-tool guidance appendix |
 | `rocq_compile_feedback` | Default `false`. Set `true` to enable [compact Bash compilation feedback](../packages/experimental/tool-rocq/README.md#use-this-package) in the enhanced group |
+| `compaction_trial` | Default `null`. The `off` and `early` settings select the compaction A/B arms and disable goal and workflow tools in both. |
 | `local_base_url`, `local_model`, `local_context_window` | OpenAI-compatible local search server, model, and context capacity |
 | `search_timeout_seconds` | `null` by default: no separate search deadline; a positive integer adds one, while the whole-attempt deadline always applies |
 | `search_max_output_tokens`, `search_max_calls`, `search_max_results` | `null` by default: no evaluation-added output, retrieval-call, or reference-count limit; positive integers opt into those limits |

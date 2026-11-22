@@ -100,6 +100,7 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 | `enable_proof_search` | 默认 `false`。设为 `true` 时，增强组向模型声明本地 `proof_search` 工具 |
 | `proof_tool_guidance` | 默认 `true`。设为 `false` 时，两个 profile 都只接收共同题目提示，省略额外的证明工具指导 |
 | `rocq_compile_feedback` | 默认 `false`。设为 `true` 时，在增强组启用 [Bash 编译精简反馈](../packages/experimental/tool-rocq/README.zh.md#use-this-package) |
+| `compaction_trial` | 默认 `null`。`off` 和 `early` 选择上下文压缩的 A/B 分组，两组均禁用目标和工作流工具。 |
 | `local_base_url`, `local_model`, `local_context_window` | 兼容 OpenAI 的本地搜索服务、模型和上下文容量 |
 | `search_timeout_seconds` | 默认 `null`：不增加独立检索时限；正整数可添加时限，整题时限始终生效 |
 | `search_max_output_tokens`, `search_max_calls`, `search_max_results` | 默认 `null`：评测不额外限制输出、检索调用次数或引用数量；可用正整数显式启用这些限制 |

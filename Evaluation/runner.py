@@ -272,7 +272,7 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     return result
 
 
-def run(config: dict, probe=False, stop: Event | None = None) -> Path:
+def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt_errors: bool = True) -> Path:
     """Prepare each case once, then bound independent attempts and serialize incremental reports.
 
     Ctrl+C or a supplied stop event stops admission and waits for active Docker cleanup.
@@ -367,6 +367,6 @@ def run(config: dict, probe=False, stop: Event | None = None) -> Path:
         if not results:
             report(root, [])
         print(f"Results: {root} ({len(results)}/{len(jobs)} attempt(s) recorded)", flush=True)
-    if any(result["status"] == "error" for result in results.values()):
+    if fail_on_attempt_errors and any(result["status"] == "error" for result in results.values()):
         raise RuntimeError(f"Evaluation infrastructure/agent errors occurred; inspect per-attempt logs in {root}")
     return root

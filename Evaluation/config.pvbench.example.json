@@ -26,6 +26,7 @@
   "enable_proof_search": false,
   "proof_tool_guidance": true,
   "rocq_compile_feedback": false,
+  "compaction_trial": null,
   "max_output_tokens": null,
   "local_base_url": "http://127.0.0.1:8080/v1",
   "local_model": "qwen3.8-flash-next-iq3_s",

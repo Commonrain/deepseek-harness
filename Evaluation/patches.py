@@ -22,6 +22,16 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
     rows += [{"id": name, "disabled": True} for name in (
         "tool-web", "tool-subagent", "tool-subagent-fork", "tool-subagent-control",
         "tool-subagent-list-agents", "session-title-llm")]
+    compaction_trial = config.get("compaction_trial")
+    if compaction_trial is not None:
+        rows += [
+            {"id": "compaction-basic", "config": {
+                "auto": compaction_trial == "early", "thresholdRatio": 0.08,
+                "retainTokens": 24_000, "maxTokens": 8_192,
+            }},
+            {"id": "tool-workflow", "disabled": True},
+            {"id": "tool-goal", "disabled": True},
+        ]
     if variant == "native":
         return rows
     search_enabled = proof_search_enabled(config, variant)
