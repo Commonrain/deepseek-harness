@@ -89,7 +89,7 @@ describe('Bash compilation feedback', () => {
       execute: () => Promise.resolve(value),
     }))
     const callId = ToolCallId('compiler-call')
-    const result = await executeToolFixture(ctx, { name: 'bash', callId, arguments: { command: 'bash compile.sh' },
+    const result = await executeToolFixture(ctx, { name: 'bash', callId, arguments: { command: 'prepare\n./check' },
       signal: new AbortController().signal, agent })
     expect(result.value).toEqual(value)
     expect(save).toHaveBeenCalledExactlyOnceWith({ owner: { sessionId: agent.session.id }, content: original, suggestedName: 'rocq-build.txt',

@@ -17,8 +17,6 @@ const stream = z.object({ text: z.string(), truncated: z.literal(false) })
 const bashResult = z.object({ kind: z.literal('foreground'), cwd: z.string(), exitCode: z.number().int(),
   timedOut: z.literal(false), aborted: z.literal(false), signal: z.null(), stopped: z.undefined().optional(),
   sandbox: z.object({ denied: z.literal(false), runnerFailed: z.boolean().optional() }).optional(), stdout: stream, stderr: stream })
-const bashArgs = z.object({ command: z.string() })
-
 type Inspection = { key: string; context: string }
 
 function lineColumn(data: Uint8Array, line: number, byteColumn: number): number | undefined {
@@ -90,11 +88,10 @@ export function registerCompileFeedback(ctx: Context, spec: RocqProcessSpec, lif
     const decision = await next()
     if (exec.name !== 'bash' || !exec.agent || result.isError || decision.kind !== 'accept'
       || Object.hasOwn(decision, 'value') || decision.content !== undefined) return decision
-    const args = bashArgs.safeParse(exec.arguments)
     const run = bashResult.safeParse(result.value)
-    if (!args.success || !run.success || run.data.sandbox?.runnerFailed) return decision
+    if (!run.success || run.data.sandbox?.runnerFailed) return decision
     const { cwd, exitCode, stdout, stderr } = run.data
-    const summary = summarizeCompile(args.data.command, exitCode, stdout.text, stderr.text)
+    const summary = summarizeCompile(exitCode, stdout.text, stderr.text)
     if (!summary) return decision
     const agent = exec.agent
     const signal = AbortSignal.any([lifetime, exec.signal])
