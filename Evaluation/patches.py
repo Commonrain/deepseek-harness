@@ -64,6 +64,9 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
          "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args),
                     **({"compileFeedback": True} if config["rocq_compile_feedback"] else {})}},
     ]})
+    if "lookup_trial_enabled" in config:
+        rows.append({"insert": [{"id": "lookup-control", "name": "/opt/evaluation/lookup-control.mjs",
+                                "config": {"enabled": config["lookup_trial_enabled"]}}]})
     if search_enabled:
         rows.append({"id": "llm-pi-ai", "config": {"providers": {"strata": {
             "displayName": "Local proof search", "api": "openai-completions",

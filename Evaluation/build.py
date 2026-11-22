@@ -71,7 +71,7 @@ def build(config: dict, dependencies_from: Path | None = None) -> None:
         (context / "backend").mkdir()
     runtime = context / "runtime"
     runtime.mkdir()
-    for name in ("entrypoint.sh", "runtime.py", "probe.py", "grade.py", "pvbench_grade.py", "pvbench.py", "common.py", "relay.py", "telemetry.py", "image_setup.py"):
+    for name in ("entrypoint.sh", "runtime.py", "probe.py", "grade.py", "pvbench_grade.py", "pvbench.py", "common.py", "relay.py", "telemetry.py", "image_setup.py", "lookup-control.mjs"):
         shutil.copy2(HERE / name, runtime / name)
     shutil.copy2(HERE / "Dockerfile", context / "Dockerfile")
     write_json(HERE / "build/source.json", {"commit": command(["git", "rev-parse", "HEAD"], cwd=REPO).stdout.strip(),

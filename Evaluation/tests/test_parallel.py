@@ -183,6 +183,35 @@ class ParallelTests(unittest.TestCase):
                 runner.run(self.config)
         attempt.assert_not_called()
 
+    def test_lookup_arms_share_preflight_and_change_only_the_tool_mask(self):
+        self.config.update(dataset='pvbench', cases=['Algorithms/first', 'Data_structures/second'],
+                           variants=['tools'], jobs=1)
+        started = []
+        overlays = {}
+
+        def attempt(config, inputs, metadata, path, profile, templates, **kwargs):
+            enabled = config['lookup_trial_enabled']
+            self.assertEqual(profile, 'tools')
+            self.assertEqual(config['image'], 'sha256:fixture')
+            self.assertEqual((inputs / 'workspace/Subject.v').read_text(), 'pristine source')
+            started.append((metadata['id'], path.name, enabled))
+            overlays[enabled] = runner.patch(config, profile, templates, metadata['compile_args'])
+            return self.result(config, inputs, metadata, path, profile, templates, **kwargs)
+
+        with patch.object(runner, 'run_attempt', side_effect=attempt):
+            root = runner.run(self.config, lookup_ab=True)
+        self.assertEqual(self.prepare_calls, self.config['cases'])
+        first, second = self.config['cases']
+        self.assertEqual(started, [
+            (first, '001', False), (first, '001', True), (second, '001', True), (second, '001', False),
+            (first, '002', True), (first, '002', False), (second, '002', False), (second, '002', True),
+        ])
+        with (root / 'attempts.csv').open() as handle:
+            self.assertEqual({row['variant'] for row in csv.DictReader(handle)}, set(runner.LOOKUP_ARMS))
+        self.assertEqual(overlays[False][:-1], overlays[True][:-1])
+        self.assertEqual(overlays[False][-1]['insert'][0]['config'], {'enabled': False})
+        self.assertEqual(overlays[True][-1]['insert'][0]['config'], {'enabled': True})
+
     def test_early_attempt_failure_does_not_lose_other_results_or_invent_usage(self):
         self.config.update(ids=[11], repeats=2)
         calls = []

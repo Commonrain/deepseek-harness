@@ -78,6 +78,17 @@ python3 Evaluation/test_compile_feedback.py --build --cases P042_1551C_interesti
 python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting_story --repeats 3
 ```
 
+### 比较引理查询工具
+
+导出 `DEEPSEEK_API_KEY` 后，从仓库根目录运行[引理查询对照测试](test_pvbench_lookup.py)。脚本选择八题，每题每组重复三次，交错调度共 48 次尝试，最多同时运行 12 路。两组使用同一个固定版本的 `tools` 镜像和题目输入。脚本核对首个模型请求是否仅在 `rocq_lookup` 的声明上不同。
+
+```sh
+./Evaluation/test_pvbench_lookup.py
+./Evaluation/test_pvbench_lookup.py --jobs 16
+```
+
+首次运行时按需构建专用镜像。源码更新后可以加 `--build` 刷新镜像，或用 `--build-only` 构建并审查镜像而不调用模型。结果在 `Evaluation/runs/pvbench/lookup-ab/` 下。`comparison.csv` 记录每次尝试的 API 用量、agent 耗时、评分和查询调用数。`lookup-comparison.json` 记录通过数，以及两组均通过且用量完整的配对几何平均。Flash 费用按空闲时段费率计算，缓存命中输入 ¥0.02/百万 token、未命中输入 ¥1/百万 token、输出 ¥4/百万 token。Shell 查询次数根据命令文本估算。
+
 <a id="configuration"></a>
 ## 配置
 

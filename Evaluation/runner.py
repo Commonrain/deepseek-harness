@@ -20,6 +20,8 @@ from patches import patch, proof_search_enabled
 from telemetry import summarize
 from logs import export_transcript
 
+LOOKUP_ARMS = ("lookup-off", "lookup-on")
+
 
 class EvaluationCancelled(RuntimeError):
     """Cooperative cancellation before another operation or while waiting on an owned process."""
@@ -257,8 +259,12 @@ def report(root: Path, results: list[dict]) -> None:
 def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, variant: str,
                 repeat: int, templates: list, probe: bool, stop: Event) -> dict:
     """Record one admitted attempt, including failures before its Docker setup completes."""
+    profile = variant
+    if variant in LOOKUP_ARMS:
+        profile = "tools"
+        config = {**config, "lookup_trial_enabled": variant == "lookup-on"}
     try:
-        result = run_attempt(config, inputs, metadata, attempt, variant, templates, probe=probe, stop=stop)
+        result = run_attempt(config, inputs, metadata, attempt, profile, templates, probe=probe, stop=stop)
     except Exception as error:
         attempt.mkdir(parents=True, exist_ok=True)
         result = {"id": metadata["id"], "variant": variant, "dataset": config["dataset"],
@@ -267,19 +273,23 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
                   "agent_seconds": None, "agent_timeout": False, "error": f"{type(error).__name__}: {error}",
                   "usage": summarize(attempt / "api/calls.jsonl")}
         write_json(attempt / "usage.json", result["usage"])
-    result["repeat"] = repeat
+    result.update(variant=variant, repeat=repeat)
     write_json(attempt / "result.json", result)
     return result
 
 
-def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt_errors: bool = True) -> Path:
+def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt_errors: bool = True,
+        lookup_ab: bool = False) -> Path:
     """Prepare each case once, then bound independent attempts and serialize incremental reports.
 
     Ctrl+C or a supplied stop event stops admission and waits for active Docker cleanup.
     Unstarted attempts have no result record; cancelled started attempts remain in summaries.
+    The lookup comparison shares prepared inputs and the enhanced runtime across both arms.
     """
     if os.getuid() == 0:
         raise ValueError("Run the orchestrator as a non-root user with Docker access")
+    if lookup_ab and (probe or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
+        raise ValueError("The lookup A/B requires PV-bench with the enhanced profile")
     if not probe and not os.environ.get("DEEPSEEK_API_KEY"):
         raise ValueError("Export DEEPSEEK_API_KEY before starting evaluation")
     stop = Event() if stop is None else stop
@@ -309,10 +319,16 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
             if verify_job(runtime, inputs, inputs / "workspace", inputs, "preflight", stop):
                 raise RuntimeError(f"Compiler preflight failed: {inputs / 'preflight.log'}")
         prepared.append((theorem_id, inputs, metadata))
-    jobs = [(theorem_id, inputs, metadata, repeat, variant)
-            for theorem_id, inputs, metadata in prepared
-            for repeat in range(1, (1 if probe else config["repeats"]) + 1)
-            for variant in config["variants"]]
+    if lookup_ab:
+        jobs = [(theorem_id, inputs, metadata, repeat, variant)
+                for repeat in range(1, config["repeats"] + 1)
+                for index, (theorem_id, inputs, metadata) in enumerate(prepared)
+                for variant in (LOOKUP_ARMS if (repeat + index) % 2 == 1 else LOOKUP_ARMS[::-1])]
+    else:
+        jobs = [(theorem_id, inputs, metadata, repeat, variant)
+                for theorem_id, inputs, metadata in prepared
+                for repeat in range(1, (1 if probe else config["repeats"]) + 1)
+                for variant in config["variants"]]
     print(f"Running {len(jobs)} attempt(s) with jobs={config['jobs']}", flush=True)
     executor = ThreadPoolExecutor(max_workers=config["jobs"], thread_name_prefix="evaluation")
     admitted = {}

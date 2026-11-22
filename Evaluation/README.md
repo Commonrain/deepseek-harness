@@ -78,6 +78,17 @@ python3 Evaluation/test_compile_feedback.py --build --cases P042_1551C_interesti
 python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting_story --repeats 3
 ```
 
+### Compare the lemma lookup tool
+
+Run the [lookup comparison](test_pvbench_lookup.py) from the repository root with `DEEPSEEK_API_KEY` exported. It selects eight tasks, repeats each arm three times, and interleaves 48 attempts with at most 12 running concurrently. Both arms use the same pinned `tools` image and task inputs. The script checks that the first model request differs only in whether `rocq_lookup` is declared.
+
+```sh
+./Evaluation/test_pvbench_lookup.py
+./Evaluation/test_pvbench_lookup.py --jobs 16
+```
+
+The first run builds the dedicated image if needed. Use `--build` to refresh it after source changes, or `--build-only` to build and audit without model calls. Results under `Evaluation/runs/pvbench/lookup-ab/` include `comparison.csv` with per-attempt API usage, agent time, grading, and query call counts, plus `lookup-comparison.json` with pass counts and paired geometric means for pairs that passed in both arms and have complete usage. Flash costs use the off-peak rates of ¥0.02 per million cache-hit input tokens, ¥1 per million cache-miss input tokens, and ¥4 per million output tokens. Shell query counts are inferred from command text.
+
 <a id="configuration"></a>
 ## Configuration
 
