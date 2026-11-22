@@ -403,6 +403,28 @@ describe('rocq_try through real Loader composition', () => {
   })
 })
 
+it.runIf(process.env.ROCQ_NATIVE_BINARY)('looks up a declaration through the real Loader and expands only an explicit source view', async () => {
+  const { ctx, agent, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
+    ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+  const path = join(directory, 'Subject.v')
+  const source = 'Lemma identity : True.\nProof.\n  exact I.\nQed.\nCheck identity.\n'
+  await writeFile(path, source)
+  const lookup = (names: string[], view?: 'proof') => executeToolFixture(ctx, {
+    name: 'rocq_lookup', callId: ToolCallId('lookup-call'), arguments: { file: 'Subject.v', line: 5, column: 1, names, ...view ? { view } : {} },
+    signal: new AbortController().signal, agent,
+  })
+  const declaration = await lookup(['identity', 'not_a_declaration'])
+  expect(declaration.error).toBeUndefined()
+  expect(declaration.value).toContain('Subject.identity — Available at this position')
+  expect(declaration.value).not.toContain('exact I.')
+  const expanded = await lookup(['Subject.identity'], 'proof')
+  expect(expanded.error).toBeUndefined()
+  expect(expanded.value).toContain('exact I.')
+  const rejected = await lookup(['identity'], 'proof')
+  expect(rejected.error?.info).toMatchObject({ code: 'ROCQ_INVALID_LOOKUP' })
+  expect(await readFile(path, 'utf8')).toBe(source)
+})
+
 it('enables prefix reuse through the real Loader and tool pipeline', async () => {
   const cacheScript = fileURLToPath(new URL('./fixtures/cache.mjs', import.meta.url))
   const { trial } = await mount({ cacheEnabled: true, binaryArgs: [cacheScript] })

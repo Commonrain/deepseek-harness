@@ -9,7 +9,7 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 2fe80a8661a1d1d8
+  en: 164a8d46f316e3a1
   zh: ed3a0e28fff8aa9b
 /tool-schema-catalog/deepseek-ai-dsh-plugin-manager:
   en: e0143916bb634762
@@ -320,6 +320,9 @@
 /tool-schema-catalog/deepseek-ai-dsh-tool-rocq/rocq-inspect:
   en: 924516ba1c59de8c
   zh: 8109fe1a2ef20bd0
+/tool-schema-catalog/deepseek-ai-dsh-tool-rocq/rocq-lookup:
+  en: 5611cdba48702df6
+  zh: 0ed86b86291bd26c
 /tool-schema-catalog/deepseek-ai-dsh-tool-rocq/rocq-try:
   en: d39ec2d0605488fa
   zh: b35487cd93ca01b9

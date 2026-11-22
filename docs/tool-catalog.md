@@ -47,7 +47,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-working-directory` | `working_directory` | `ctx.tools`, `ctx.workingDirectory` | `tool/call`, `working-directory/change`, `user context for directory changes`, `tool/result` | - | Reads or changes the calling Session directory. Existing shells and processes retain their own directories; origin metadata and permission roots stay fixed. |
-| `@deepseek-ai/dsh-tool-rocq` | `rocq_apply`, `rocq_inspect`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result`, `source file (rocq_apply)` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
+| `@deepseek-ai/dsh-tool-rocq` | `rocq_apply`, `rocq_inspect`, `rocq_lookup`, `rocq_try` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.workingDirectory`, `a calling Agent` | `tool/call`, `tool/result`, `source file (rocq_apply)` | - | The schema harvest resolves Node as an executable but never runs a query. Deployment selects an independently compiled ProofStateDiff binary and its matching Coq/Rocq environment. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `create_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `working-directory/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. Creates a new branch and checkout from a pinned local commit under existing write permissions, then changes the Session directory. Leaving retains the branch and checkout. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2606,6 +2606,84 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
         "sentence",
         "prefix"
       ]
+    }
+  },
+  "required": [
+    "file",
+    "line",
+    "column"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+
+### `rocq_lookup`
+
+Find Coq/Rocq declarations in the real environment before a source sentence. Look up known names in one call or search by a Rocq Search pattern, symbols, module, or the focused goal. Results include signatures and whether the declaration can be used at this position. Project scope also finds declarations in mapped source files and identifies import candidates. Default to statements. Expand one fully qualified name with view proof or definition to read its source body.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "Coq/Rocq context file, absolute or session-relative."
+    },
+    "line": {
+      "type": "integer",
+      "description": "One-based source line at the statement to query before. Use EOF for the final environment."
+    },
+    "column": {
+      "type": "integer",
+      "description": "One-based Unicode scalar column."
+    },
+    "names": {
+      "type": "array",
+      "description": "Exact short or fully qualified names. Use without pattern, symbols or goal.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Rocq Search argument, such as \"(_ = _)\" or \"(length _)\". Supply the pattern without the Search command."
+    },
+    "symbols": {
+      "type": "array",
+      "description": "Require each symbol in a matching declaration. Also filters project source matches by the symbol basenames.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "goal": {
+      "type": "boolean",
+      "description": "Match the first focused goal in the current proof."
+    },
+    "module": {
+      "type": "string",
+      "description": "Restrict results to a fully qualified module and its descendants."
+    },
+    "scope": {
+      "type": "string",
+      "description": "Default environment. Use project to also search mapped source files.",
+      "enum": [
+        "environment",
+        "project"
+      ]
+    },
+    "view": {
+      "type": "string",
+      "description": "Default statement. For a source body, supply one fully qualified name and select its definition or proof.",
+      "enum": [
+        "statement",
+        "definition",
+        "proof"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum matches, up to 12."
     }
   },
   "required": [

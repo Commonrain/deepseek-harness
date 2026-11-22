@@ -10,8 +10,9 @@ let run () =
   let line = ref 0 and column = ref 0 and changes = ref "none" in
   let no_project = ref false and timeout = ref 60. and max_events = ref 1_000_000 in
   let expected_version = ref None in
-  let coq_args = ref [] and pretty = ref false and trial = ref false in
+  let coq_args = ref [] and pretty = ref false and trial = ref false and lookup = ref false in
   let cache_worker = ref false and max_frame_bytes = ref 16_000_000 in
+  let lookup_files = ref 512 and lookup_bytes = ref 2_000_000 and lookup_results = ref 12 in
   let set reference value = reference := Some value in
   let specs = [
     "--file", Arg.String (set file), "FILE UTF-8 Coq/Rocq source file";
@@ -24,6 +25,10 @@ let run () =
     "--timeout", Arg.Set_float timeout, "SECONDS Wall-clock budget (default 60)";
     "--max-events", Arg.Set_int max_events, "N VsRocq event budget per parse/execution (default 1000000)";
     "--try-stdin", Arg.Set trial, " Read a candidate from stdin; execute before the selected sentence without editing the file";
+    "--lookup-stdin", Arg.Set lookup, " Read a JSON declaration query from stdin";
+    "--lookup-max-files", Arg.Set_int lookup_files, "N Maximum project source files examined";
+    "--lookup-max-file-bytes", Arg.Set_int lookup_bytes, "N Maximum size of each source or index file";
+    "--lookup-max-results", Arg.Set_int lookup_results, "N Maximum declarations returned";
     "--expect-source-version", Arg.String (set expected_version), "VERSION Require this source version for a one-shot trial";
     "--cache-worker", Arg.Set cache_worker, " Serve JSON-line trials using a reusable prefix and isolated child processes";
     "--max-frame-bytes", Arg.Set_int max_frame_bytes, "N Maximum cache input frame bytes";
@@ -41,6 +46,8 @@ let run () =
     Errors.raise_error "INVALID_ARGUMENTS" "--line and --column must be positive integers.";
   if not (Float.is_finite !timeout) || !timeout <= 0. || !max_events < 1 then
     Errors.raise_error "INVALID_ARGUMENTS" "--timeout and --max-events must be finite and positive.";
+  if !lookup && (!trial || !cache_worker || !lookup_files < 1 || !lookup_bytes < 1 || !lookup_results < 1 || !max_frame_bytes < 1) then
+    Errors.raise_error "INVALID_ARGUMENTS" "--lookup-stdin requires positive lookup limits and a one-shot lookup.";
   if !cache_worker && (!pretty || not !trial || !max_frame_bytes < 1) then
     Errors.raise_error "INVALID_ARGUMENTS" "--cache-worker requires --try-stdin, a positive frame limit and compact JSON.";
   if !expected_version <> None && (not !trial || !cache_worker) then
@@ -80,6 +87,8 @@ let run () =
       try
         if not !cache_worker then
           ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = !timeout});
+        if !lookup && (Unix.stat file).Unix.st_size > !lookup_bytes then
+          Errors.raise_error "INPUT_LIMIT" "The lookup context file exceeds the configured file size limit.";
         let source = Source.read file in
         Source.require_version source !expected_version;
         project_root := Option.map Unix.realpath !project_root;
@@ -102,12 +111,21 @@ let run () =
           let valid () = valid () && (try Option.map Digest.file project.file = project_version with Sys_error _ -> false) in
           Cache.worker ~options ~timeout:!timeout ~max_bytes:!max_frame_bytes ~valid ~emit ~timed_out;
           `Null, 0
-        end else if !trial then begin
+        end else if !trial || !lookup then begin
           let buffer = Buffer.create 256 in
-          (try while true do Buffer.add_channel buffer stdin 1 done with End_of_file -> ());
+          (try while true do
+            let next = input_char stdin in
+            if !lookup && Buffer.length buffer >= !max_frame_bytes then
+              Errors.raise_error "INPUT_LIMIT" "The lookup request exceeds --max-frame-bytes.";
+            Buffer.add_char buffer next
+          done with End_of_file -> ());
           let code = Buffer.contents buffer in
-          if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
-          Trial.run options code
+          if !lookup then
+            Lookup.run options {files = !lookup_files; file_bytes = !lookup_bytes; results = !lookup_results} code
+          else begin
+            if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
+            Trial.run options code
+          end
         end else Inspect.run options in
         if not !cache_worker then check_cancelled ();
         result

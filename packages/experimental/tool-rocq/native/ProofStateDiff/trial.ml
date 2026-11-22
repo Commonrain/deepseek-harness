@@ -4,7 +4,7 @@ module Stream = Gramlib.Stream
 
 type failure = { phase : string; code : string; message : string; details : Yojson.Safe.t }
 
-let run ?checkpoint (options : Inspect.options) code =
+let run ?checkpoint ?at_prefix (options : Inspect.options) code =
   let {Inspect.source; project; line; column; max_events; check_cancelled; _} = options in
   let started = Unix.gettimeofday () in
   let eof = String.length source.text in
@@ -76,16 +76,18 @@ let run ?checkpoint (options : Inspect.options) code =
       let first = Stream.count stream in
       match capture (fun () -> Interpreter.next parser) with
       | Ok None ->
-          if insertion then
+          if insertion || at_prefix <> None then
             let anchor = if inline then Source.range source position position else `Null in
             Some (position, anchor)
           else Errors.raise_error "NO_SENTENCE" "The requested position is in whitespace or a standalone comment, not a Rocq sentence."
       | Ok (Some ast) ->
           let a, b = Loc.unloc (Stdlib.Option.get ast.CAst.loc) in
-          if not insertion && a <= position && position <= b then
+          if not insertion && a <= position && (position < b || position = b && at_prefix = None) then
             Some (a, Source.range source a b)
-          else if position < a then
-            Errors.raise_error "NO_SENTENCE" "The requested position is in whitespace or a standalone comment, not a Rocq sentence."
+          else if position < a then begin
+            if at_prefix <> None then Some (position, `Null)
+            else Errors.raise_error "NO_SENTENCE" "The requested position is in whitespace or a standalone comment, not a Rocq sentence."
+          end
           else begin
             incr index;
             interpret source ~phase:"prefix" !index a b ast;
@@ -144,6 +146,12 @@ let run ?checkpoint (options : Inspect.options) code =
       | Some {phase; code; message; details} ->
           `Assoc (fields @ ["error", `Assoc ["code", `String code; "phase", `String phase;
             "message", `String message; "details", details]]), 3 in
-    match checkpoint with
-    | None -> complete ~started ~prefix_done code
-    | Some checkpoint -> checkpoint ~reusable:(!reusable && selected <> None) ~started ~prefix_done complete code)
+    match at_prefix with
+    | Some query ->
+        (match !failure with
+         | Some {code; message; details; _} -> Errors.raise_error ~details code message
+         | None -> query !state)
+    | None ->
+        (match checkpoint with
+         | None -> complete ~started ~prefix_done code
+         | Some checkpoint -> checkpoint ~reusable:(!reusable && selected <> None) ~started ~prefix_done complete code))

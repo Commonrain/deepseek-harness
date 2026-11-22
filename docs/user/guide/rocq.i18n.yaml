@@ -3,8 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/rocq.md
 /inspect-and-try-coq-rocq-proofs-from-dsh:
-  en: a3104c910a6feee4
-  zh: 0dd3ea45b539cd4a
+  en: c8dff395bf15f00f
+  zh: e5df3c0713635884
+/inspect-and-try-coq-rocq-proofs-from-dsh/find-declarations:
+  en: 9f7acc3afda8a724
+  zh: f02c0edaee98442c
 /inspect-and-try-coq-rocq-proofs-from-dsh/build:
   en: 04947b136de92901
   zh: 7dd193e5b4192d0e

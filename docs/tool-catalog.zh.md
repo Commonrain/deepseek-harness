@@ -2624,6 +2624,84 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 来源：[`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
 
+### `rocq_lookup`
+
+在源码语句执行前的真实环境中查找 Coq/Rocq 声明。一次查找多个已知名字，或按 Rocq Search 模式、符号、模块或焦点目标搜索。结果给出签名及其在当前位置是否可用。项目范围还查找已映射源码里的声明，并识别待导入项。默认返回声明。传入一个全限定名并选择 proof 或 definition 视图可读取源码正文。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "Coq/Rocq context file, absolute or session-relative."
+    },
+    "line": {
+      "type": "integer",
+      "description": "One-based source line at the statement to query before. Use EOF for the final environment."
+    },
+    "column": {
+      "type": "integer",
+      "description": "One-based Unicode scalar column."
+    },
+    "names": {
+      "type": "array",
+      "description": "Exact short or fully qualified names. Use without pattern, symbols or goal.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Rocq Search argument, such as \"(_ = _)\" or \"(length _)\". Supply the pattern without the Search command."
+    },
+    "symbols": {
+      "type": "array",
+      "description": "Require each symbol in a matching declaration. Also filters project source matches by the symbol basenames.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "goal": {
+      "type": "boolean",
+      "description": "Match the first focused goal in the current proof."
+    },
+    "module": {
+      "type": "string",
+      "description": "Restrict results to a fully qualified module and its descendants."
+    },
+    "scope": {
+      "type": "string",
+      "description": "Default environment. Use project to also search mapped source files.",
+      "enum": [
+        "environment",
+        "project"
+      ]
+    },
+    "view": {
+      "type": "string",
+      "description": "Default statement. For a source body, supply one fully qualified name and select its definition or proof.",
+      "enum": [
+        "statement",
+        "definition",
+        "proof"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum matches, up to 12."
+    }
+  },
+  "required": [
+    "file",
+    "line",
+    "column"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-rocq/src/index.ts`](../packages/experimental/tool-rocq/src/index.ts)
+
 ### `rocq_try`
 
 在源语句、行尾或文件末尾试验 Coq/Rocq 代码。新试验需提供 file、line、column 和 code。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可以读取冻结的反馈；无需重新执行。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。运行高成本自动化或构造 witness 前，比较逻辑分支和可用假设或引理。

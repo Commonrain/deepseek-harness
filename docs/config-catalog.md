@@ -4414,6 +4414,12 @@ export interface Config {
   compileFeedback?: boolean
   /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
+  /** Maximum source files considered by a project declaration lookup (default 512). */
+  lookupMaxFiles?: number
+  /** Maximum bytes read from each lookup source or compiler index (default 2000000). */
+  lookupMaxFileBytes?: number
+  /** Maximum names, symbols, and results per lookup (default 12). */
+  lookupMaxResults?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-rocq -->

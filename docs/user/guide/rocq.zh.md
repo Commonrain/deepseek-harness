@@ -2,7 +2,13 @@
 
 [English](rocq.md) | 中文
 
-本指南在源码仓库中启用实验性的 `rocq_inspect`、`rocq_try` 和 `rocq_apply` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
+本指南在源码仓库中启用实验性的 `rocq_inspect`、`rocq_lookup`、`rocq_try` 和 `rocq_apply` 模型工具。你需要目标工程的 Coq/Rocq 环境和预编译依赖库。原生后端与 DSH 分别构建。
+
+## 查找声明
+
+在需要引理的源码位置调用 `rocq_lookup`。传入 `names` 可在一次调用中精确查询多个已知名字。发现引理时，传入 Rocq 的 `Search` 参数，例如 `pattern: "(_ = _)"`，或在开放证明内指定 `goal: true`。用 `module` 缩小范围。`scope: project` 还按名字或显式的 `symbols` 查找已映射的工程源码。
+
+可用的声明会给出当前位置能引用的名字和完整类型。传入一个全限定名并选择 `view: proof` 或 `view: definition` 可读取对应的源码片段。参见[查询报告和限制](../../../packages/experimental/tool-rocq/README.zh.md#rocq_lookup)。
 
 ## 构建
 

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Inspect Coq/Rocq proof states with `rocq_inspect` and test candidate code with `rocq_try`. Both return compact states, changes, and diagnostics from an independently built prover in the configured environment. Trials inherit the real source prefix, accept multi-sentence incomplete proofs, and discard their prover state without applying source edits. Dependencies must already be compiled.
+Inspect Coq/Rocq proof states with `rocq_inspect`, search declarations with `rocq_lookup`, and test candidate code with `rocq_try`. The tools use an independently built prover in the configured environment. Trials inherit the real source prefix, accept multi-sentence incomplete proofs, and discard their prover state without applying source edits. Dependencies must already be compiled.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Inspect Coq/Rocq proof states with `rocq_inspect` and test candidate code with `
 <a id="use-this-package"></a>
 ## Use this package
 
-Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the native backend and DSH, then load the example overlay. This plugin is opt-in and contributes `rocq_inspect` and `rocq_try`; it also contributes `rocq_apply` for saving accepted candidates. Load compiled Coq dependencies before use.
+Follow the [Rocq tool guide](../../../docs/user/guide/rocq.md) to build the native backend and DSH, then load the example overlay. The plugin registers `rocq_inspect`, `rocq_lookup`, `rocq_try`, and `rocq_apply`. Load compiled Coq dependencies before use.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -87,11 +87,25 @@ The plugin owns cached process ranges; each query owns its deadline and cancella
 
 #### Token effect
 
-Two tool schemas join request assembly while the plugin is loaded. The report contains requested proof text rather than the native JSON envelope; `prefix` can still be large and remains subject to the configured DSH output policies.
+The plugin adds its tool schemas to model requests. The report contains requested proof text rather than the native JSON envelope; `prefix` can still be large and remains subject to the configured DSH output policies.
 
 #### KV Cache effect
 
 The schema stays stable while the registration remains unchanged. Reports append to tool history; changing the visible tool set changes the request's tool-definition prefix.
+
+### rocq_lookup
+
+#### What the model sees
+
+Provide `file`, `line`, and `column` to query the environment before a sentence. Use `names` for exact names, or combine `pattern`, `symbols`, `module`, or `goal` for discovery. Available results identify the reference Rocq can resolve and print the signature and implicit arguments. `scope: project` adds source declarations from the project root and its explicit registered Coq mappings. Matching compiler indexes identify import candidates. Source-only results identify a declaration whose availability is unverified. Use one fully qualified name with `view: proof` or `view: definition` to expand its source body. Missing or mismatched source does not change the signature retrieved from the prover.
+
+#### Token effect
+
+Queries and bounded declaration reports enter model history. Proof and definition bodies require an explicit source view. `lookupMaxResults`, `lookupMaxFiles`, and `lookupMaxFileBytes` bound collection. The report uses `maxReportChars`. The tool makes no model calls.
+
+#### KV Cache effect
+
+The schema remains stable during the plugin activation. Query reports append to the transcript.
 
 ### rocq_try
 

@@ -9,14 +9,14 @@
   en: f697e2ae0edbb6a5
   zh: a22385c8ca295a50
 /deepseek-ai-dsh-tool-rocq/summary:
-  en: 5c19be3ec2d224c1
-  zh: 293db3927ccba3f5
+  en: 00da3217b5c172dd
+  zh: a8c6374e680e121b
 /deepseek-ai-dsh-tool-rocq/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
 /deepseek-ai-dsh-tool-rocq/use-this-package:
-  en: 3c7b24508bfc6be8
-  zh: 3f76ae28d9fc83cb
+  en: cf87863d79d5572d
+  zh: 0982e7f08331d202
 /deepseek-ai-dsh-tool-rocq/understand-the-implementation:
   en: 76a929edb1b81f9f
   zh: ca9670948e8d6934
@@ -33,11 +33,23 @@
   en: c901368b4c0c2281
   zh: 0365cfeb06f149a5
 /deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect/token-effect:
-  en: cb68ae6dd2a4a3ea
-  zh: 5bf51d7f296dfc2b
+  en: c72deab9bf621a21
+  zh: 98d3bf240b21883a
 /deepseek-ai-dsh-tool-rocq/model-experience/rocq-inspect/kv-cache-effect:
   en: 7cbad16436416f8f
   zh: ba075c4fe6b51fde
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-lookup:
+  en: f60e878c3175d67e
+  zh: f60e878c3175d67e
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-lookup/what-the-model-sees:
+  en: 438a5e77ebb8e2dc
+  zh: bc5269e2e5c203a7
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-lookup/token-effect:
+  en: fcbea0a0df6763cf
+  zh: 65b9e21ff1657e03
+/deepseek-ai-dsh-tool-rocq/model-experience/rocq-lookup/kv-cache-effect:
+  en: 9763bab52445d1bb
+  zh: c36cd26511e7c3d8
 /deepseek-ai-dsh-tool-rocq/model-experience/rocq-try:
   en: 690c50e154c55661
   zh: 690c50e154c55661

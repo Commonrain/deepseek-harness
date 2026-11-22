@@ -1,4 +1,5 @@
 // Deterministic external prover response used by keyless DSH composition tests.
+import { createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { readFileSync, writeFileSync } from 'node:fs'
 const flag = name => {
@@ -23,6 +24,26 @@ if (process.argv.includes('--fixture-hang')) {
     result.cache = count++ === 0 ? 'miss' : 'hit'
     process.stdout.write(JSON.stringify({ exitCode: failed ? 3 : 0, result }) + '\n')
   }
+} else if (process.argv.includes('--lookup-stdin')) {
+  const { names, view } = JSON.parse(readFileSync(0, 'utf8'))
+  if (names?.length !== 1 || names[0] !== (view === 'proof' ? 'Subject.identity' : 'identity')) {
+    throw new Error('Unexpected lookup request')
+  }
+  const sourceVersion = 'md5:' + createHash('md5').update(readFileSync(flag('--file'))).digest('hex')
+  const range = { start: { line: 1, column: 1 }, end: { line: 1, column: 41 } }
+  const body = view === 'proof'
+    ? { range: { start: { line: 2, column: 1 }, end: { line: 5, column: 5 } }, text: 'Proof.\nintros P HP.\nassumption.\nQed.' }
+    : null
+  process.stdout.write(JSON.stringify({
+    schemaVersion: 1, operation: 'lookup', status: 'ok', sourceVersion,
+    matches: [{
+      name: 'Subject.identity', reference: 'identity', availability: 'available',
+      signature: 'forall P : Prop, P -> P', arguments: '', module: 'Subject',
+      source: { file: 'Subject.v', version: sourceVersion, matchesArtifact: false, currentSource: true,
+        kind: 'Lemma', range, statement: 'Lemma identity : forall P : Prop, P -> P.', body },
+    }],
+    limited: false, environmentError: null, sourceSearch: 'disabled',
+  }) + '\n')
 } else if (process.argv.includes('--try-stdin')) {
   const code = readFileSync(0, 'utf8')
   const failed = code.includes('exact 0.')

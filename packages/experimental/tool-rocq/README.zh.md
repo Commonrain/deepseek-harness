@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用 `rocq_inspect` 检查 Coq/Rocq 证明状态，用 `rocq_try` 试验候选代码。两者通过所配置环境中独立构建的 prover，返回紧凑的状态、变化和诊断。候选继承真实源码前缀，支持多语句未完成证明，并在结束时丢弃 prover 状态，不应用源码修改。依赖必须已编译。
+使用 `rocq_inspect` 检查 Coq/Rocq 证明状态，用 `rocq_lookup` 搜索声明，用 `rocq_try` 试验候选代码。工具使用配置环境中独立构建的 prover。候选继承真实源码前缀，支持多语句未完成证明，并在结束时丢弃 prover 状态，不应用源码修改。依赖必须已编译。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-按照 [Rocq 工具指南](../../../docs/user/guide/rocq.zh.md)构建原生后端和 DSH，再加载示例 overlay。本插件显式启用后提供 `rocq_inspect`、`rocq_try` 和用于保存已接受候选的 `rocq_apply`。先编译 Coq 依赖，再使用这些工具。
+按照 [Rocq 工具指南](../../../docs/user/guide/rocq.zh.md)构建原生后端和 DSH，再加载示例 overlay。本插件注册 `rocq_inspect`、`rocq_lookup`、`rocq_try` 和 `rocq_apply`。先编译 Coq 依赖，再使用这些工具。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -87,11 +87,25 @@ kind: "package-reference"
 
 #### Token 影响
 
-插件加载期间，两份工具 schema 加入请求组装。报告包含请求的证明文本，而不是原生 JSON 外层字段；`prefix` 仍可能较长，受配置的 DSH 输出策略限制。
+插件的工具 schema 进入模型请求。报告包含请求的证明文本，而不是原生 JSON 外层字段；`prefix` 仍可能较长，受配置的 DSH 输出策略限制。
 
 #### KV Cache 影响
 
 注册不变时，schema 保持稳定。报告追加到工具历史；可见工具集合变化时，请求中的工具定义前缀也会变化。
+
+### rocq_lookup
+
+#### 模型看到的内容
+
+给出 `file`、`line`、`column`，查询语句之前的环境。用 `names` 精确找名字，或组合 `pattern`、`symbols`、`module`、`goal` 搜索。可用的结果给出 Rocq 能解析的引用、签名和隐式参数。`scope: project` 同时查项目根目录及显式注册的 Coq 映射中的源码。匹配的编译索引可以帮助识别待导入声明。仅在源码中找到的结果注明可用性未验证。指定一个全限定名并传入 `view: proof` 或 `view: definition` 可以展开源码正文。源码缺失或不匹配时，prover 返回的签名仍可使用。
+
+#### Token 影响
+
+查询参数和有长度上限的声明报告进入模型历史。证明和定义正文需要显式选择源码视图。`lookupMaxResults`、`lookupMaxFiles`、`lookupMaxFileBytes` 限制收集范围。报告沿用 `maxReportChars`。工具本身无需调用模型。
+
+#### KV Cache 影响
+
+插件启用期间工具 schema 保持稳定。查询报告追加到会话历史。
 
 ### rocq_try
 

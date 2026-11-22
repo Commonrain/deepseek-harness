@@ -4,6 +4,8 @@ import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { LookupLimits, LookupRequest } from './lookup.ts'
+import { parseLookupResponse, renderLookup } from './lookup.ts'
 import type { RocqBackendResponse, RocqTrialResponse } from './protocol.ts'
 import { parseResponse, parseTrialResponse } from './protocol.ts'
 import { diagnosticText, renderResponse, renderTrial } from './render.ts'
@@ -51,6 +53,14 @@ export interface RocqTrialQuery extends RocqQuery {
   readonly expectedSourceVersion?: string
 }
 
+/** A read-only declaration query at a validated source position. */
+export interface RocqLookupQuery extends RocqQuery {
+  /** Selection passed to the native lookup. */
+  readonly lookup: LookupRequest
+  /** Project-scan and result limits. */
+  readonly limits: LookupLimits
+}
+
 /** Structured identity for native query and infrastructure failures. */
 export class RocqProcessError extends HarnessError {
   /**
@@ -67,7 +77,7 @@ export class RocqProcessError extends HarnessError {
  * Execute one native query and return only its compact proof report.
  * @param subprocess - Provider sharing the filesystem's execution world.
  * @param spec - Resolved command and bounds.
- * @param query - Validated file position, history mode, and optional candidate code.
+ * @param query - Validated file position and optional candidate or lookup request.
  * @param signal - Caller and plugin lifetime cancellation.
  * @param onTrial - Receives a validated trial after successful report validation; never called for prefix failures.
  * @param onInspection - Receives a validated inspection, including its last state on execution failure.
@@ -75,41 +85,56 @@ export class RocqProcessError extends HarnessError {
  * @throws On cancellation, timeout, invalid output, process failure, or a native query error.
  */
 export async function runQuery(
-  subprocess: SubprocessRuntime, spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery, signal: AbortSignal,
+  subprocess: SubprocessRuntime, spec: RocqProcessSpec, query: RocqQuery | RocqTrialQuery | RocqLookupQuery, signal: AbortSignal,
   onTrial?: (response: RocqTrialResponse) => void,
   onInspection?: (response: RocqBackendResponse) => void,
 ): Promise<string> {
   signal.throwIfAborted()
+  const trial = 'code' in query
+  const lookup = 'lookup' in query
+  const tool = trial ? 'rocq_try' : lookup ? 'rocq_lookup' : 'rocq_inspect'
+  const stdin = trial ? query.code : lookup ? JSON.stringify(query.lookup) : undefined
   const deadline = new AbortController()
   const timeout = setTimeout(() => {
-    deadline.abort(new RocqProcessError('TIMEOUT', `${'code' in query ? 'rocq_try' : 'rocq_inspect'} exceeded ${spec.timeoutMs} ms; its native process was stopped.`))
+    deadline.abort(new RocqProcessError('TIMEOUT', `${tool} exceeded ${spec.timeoutMs} ms; its native process was stopped.`))
   }, spec.timeoutMs)
   const combined = AbortSignal.any([signal, deadline.signal])
-  const trial = 'code' in query
-  const tool = trial ? 'rocq_try' : 'rocq_inspect'
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
     '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
+    ...lookup ? ['--lookup-stdin', '--max-frame-bytes', String(spec.maxStdoutBytes), '--lookup-max-files', String(query.limits.files),
+      '--lookup-max-file-bytes', String(query.limits.fileBytes), '--lookup-max-results', String(query.limits.results)] : [],
     ...trial && query.expectedSourceVersion !== undefined ? ['--expect-source-version', query.expectedSourceVersion] : [],
     ...spec.projectRoot === undefined ? [] : ['--project-root', spec.projectRoot],
     ...spec.coqArgs.length === 0 ? [] : ['--', ...spec.coqArgs]]
   try {
     const handle = subprocess.spawn({ argv, cwd: spec.cwd, graceMs: spec.graceMs, signal: combined,
-      stdio: { stdin: trial ? 'pipe' : 'ignore', stdout: { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
+      stdio: { stdin: stdin === undefined ? 'ignore' : 'pipe', stdout: { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
     let input: Promise<unknown> = Promise.resolve(undefined)
     try {
-      if (trial && handle.stdin === undefined) throw new RocqProcessError('PROCESS', `${tool} requires a subprocess stdin pipe.`)
-      input = trial && handle.stdin
-        ? pipeline(Readable.from([query.code]), handle.stdin, { signal: combined }).then(() => undefined, (error: unknown) => error)
+      if (stdin !== undefined && handle.stdin === undefined) throw new RocqProcessError('PROCESS', `${tool} requires a subprocess stdin pipe.`)
+      input = stdin !== undefined && handle.stdin
+        ? pipeline(Readable.from([stdin]), handle.stdin, { signal: combined }).then(() => undefined, (error: unknown) => error)
         : Promise.resolve(undefined)
       const outcome = await handle.done
       const inputError = await input
       combined.throwIfAborted()
-      if (inputError !== undefined) throw new RocqProcessError('PROCESS', `${tool} could not send the complete candidate.`, { cause: inputError })
+      if (inputError !== undefined) throw new RocqProcessError('PROCESS', `${tool} could not send the complete ${trial ? 'candidate' : 'lookup request'}.`, { cause: inputError })
       if (outcome.signal !== null) throw new RocqProcessError('PROCESS', `ProofStateDiff terminated with ${outcome.signal}; no proof state is trusted.`)
       const output = handle.collected.stdout?.readFrom(0)
       if (output === undefined) throw new RocqProcessError('PROCESS', 'The subprocess provider did not collect ProofStateDiff stdout.')
       if (output.lossy) throw new RocqProcessError('OUTPUT_LIMIT', `ProofStateDiff JSON exceeded ${spec.maxStdoutBytes} bytes. Increase maxStdoutBytes or inspect a shorter prefix.`)
       const stderr = handle.collected.stderr?.readFrom(0).text ?? ''
+      if (lookup) {
+        let result: ReturnType<typeof parseLookupResponse>
+        try {
+          result = parseLookupResponse(output.text)
+        } catch (error: unknown) {
+          throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned an invalid lookup result. Rebuild the native executable.', { cause: error })
+        }
+        if (result.status === 'error') throw new RocqProcessError(result.error.code, `Lookup failed. ${diagnosticText(result.error.message)}`)
+        if (outcome.exitCode !== 0) throw new RocqProcessError('PROCESS', `ProofStateDiff reported lookup success but exited ${outcome.exitCode}.`)
+        return renderLookup(result, query.lookup, spec.maxReportChars)
+      }
       return renderQueryResult(output.text, outcome.exitCode, stderr, spec, query, onTrial, onInspection)
     } finally {
       handle.terminate()

@@ -2,7 +2,13 @@
 
 English | [中文](rocq.zh.md)
 
-This guide enables the experimental `rocq_inspect`, `rocq_try` and `rocq_apply` model tools in a source checkout. You need the target project's Coq/Rocq environment and precompiled libraries. The native backend is separate from the DSH build.
+This guide enables the experimental `rocq_inspect`, `rocq_lookup`, `rocq_try` and `rocq_apply` model tools in a source checkout. You need the target project's Coq/Rocq environment and precompiled libraries. The native backend is separate from the DSH build.
+
+## Find declarations
+
+Use `rocq_lookup` at the source position where you need a lemma. Pass `names` to look up several known names in one call. To discover a lemma, pass a Rocq `Search` argument such as `pattern: "(_ = _)"`, or pass `goal: true` inside an open proof. Use `module` to narrow the results. `scope: project` searches mapped source files by name or explicit `symbols` in addition to the current Rocq environment.
+
+Results show a usable reference and its complete type when the declaration is available now. For an exact source excerpt, pass one fully qualified name and select `view: proof` or `view: definition`. See the [lookup report and limits](../../../packages/experimental/tool-rocq/README.md#rocq_lookup).
 
 ## Build
 

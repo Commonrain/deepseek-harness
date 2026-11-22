@@ -144,6 +144,10 @@ printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/exper
 
 试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。`anchor` 为语句范围或行尾插入的空范围。在文件末尾追加或前缀失败导致无法定位目标时为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。
 
+## 查询声明
+
+传入 `--lookup-stdin`，以候选试验的位置规则读取 JSON 查询。支持用 `names` 查询精确名字，用 `pattern` 传入 Rocq `Search` 参数，用 `symbols` 查指定符号，用 `goal` 查焦点目标，并用 `module` 限定模块。`scope: project` 添加已注册项目映射中的源码词法匹配。提供一个全限定名并选择 `view: proof` 或 `view: definition` 可以展开其源码范围。结果带有 `operation: "lookup"`、`matches` 和完整性标记。源码条目带有摘要及字节和字符范围。prover 负责解析当前声明。源码索引使用 Rocq 的词法位置，并在有编译索引时核对摘要。生成的名字和不支持的源码语法可能没有源码范围。
+
 ## 复用试验前缀
 
 `--try-stdin --cache-worker` 选择 Unix worker 协议。它先输出 `{"schemaVersion":1,"operation":"cache-ready","sourceVersionGuard":true}`，再逐个接收以换行分隔的 `{"code":"..."}` 请求。请求可附带 `sourceVersion`，在执行前校验保留的源码版本。响应为 `{"exitCode":0,"result":{...}}`；`exitCode` 保持单次查询语义，试验的 `result` 增加 `cache: "miss" | "hit" | "bypass"`。不支持 `--pretty`；`--max-frame-bytes` 限制输入帧大小（默认 16000000）。调用方必须限制响应读取大小并负责终止整个进程范围。

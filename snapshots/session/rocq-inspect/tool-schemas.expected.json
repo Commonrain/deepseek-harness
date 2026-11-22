@@ -372,6 +372,79 @@
       }
     },
     {
+      "name": "rocq_lookup",
+      "description": "Find Coq/Rocq declarations in the real environment before a source sentence. Look up known names in one call or search by a Rocq Search pattern, symbols, module, or the focused goal. Results include signatures and whether the declaration can be used at this position. Project scope also finds declarations in mapped source files and identifies import candidates. Default to statements. Expand one fully qualified name with view proof or definition to read its source body.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Coq/Rocq context file, absolute or session-relative."
+          },
+          "line": {
+            "type": "integer",
+            "description": "One-based source line at the statement to query before. Use EOF for the final environment."
+          },
+          "column": {
+            "type": "integer",
+            "description": "One-based Unicode scalar column."
+          },
+          "names": {
+            "type": "array",
+            "description": "Exact short or fully qualified names. Use without pattern, symbols or goal.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Rocq Search argument, such as \"(_ = _)\" or \"(length _)\". Supply the pattern without the Search command."
+          },
+          "symbols": {
+            "type": "array",
+            "description": "Require each symbol in a matching declaration. Also filters project source matches by the symbol basenames.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "goal": {
+            "type": "boolean",
+            "description": "Match the first focused goal in the current proof."
+          },
+          "module": {
+            "type": "string",
+            "description": "Restrict results to a fully qualified module and its descendants."
+          },
+          "scope": {
+            "type": "string",
+            "description": "Default environment. Use project to also search mapped source files.",
+            "enum": [
+              "environment",
+              "project"
+            ]
+          },
+          "view": {
+            "type": "string",
+            "description": "Default statement. For a source body, supply one fully qualified name and select its definition or proof.",
+            "enum": [
+              "statement",
+              "definition",
+              "proof"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum matches, up to 12."
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "column"
+        ]
+      }
+    },
+    {
       "name": "rocq_try",
       "description": "Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.",
       "parameters": {

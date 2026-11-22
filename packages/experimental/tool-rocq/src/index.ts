@@ -70,6 +70,12 @@ export interface Config {
   compileFeedback?: boolean
   /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
+  /** Maximum source files considered by a project declaration lookup (default 512). */
+  lookupMaxFiles?: number
+  /** Maximum bytes read from each lookup source or compiler index (default 2000000). */
+  lookupMaxFileBytes?: number
+  /** Maximum names, symbols, and results per lookup (default 12). */
+  lookupMaxResults?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -81,14 +87,15 @@ export const Config: z<Config> = z.object({
   resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
   compileFeedback: z.boolean().default(false), compileFeedbackTimeoutMs: z.number().default(3_000),
+  lookupMaxFiles: z.number().default(512), lookupMaxFileBytes: z.number().default(2_000_000), lookupMaxResults: z.number().default(12),
 })
 
 type ResolvedConfig = Required<Omit<Config, 'opamSwitch' | 'projectRoot'>> & Pick<Config, 'opamSwitch' | 'projectRoot'>
 type CallingAgent = NonNullable<ToolRunContext['agent']>
 
-function resolveRequest(args: { file: string; line: number; column: number; changes?: RocqChanges }): RocqQuery {
+function resolveRequest(args: { file: string; line: number; column: number; changes?: RocqChanges }, tool = 'rocq_inspect'): RocqQuery {
   if (!args.file.trim() || !Number.isSafeInteger(args.line) || !Number.isSafeInteger(args.column) || args.line < 1 || args.column < 1) {
-    throw new Error('rocq_inspect requires a nonempty file and positive integer line/column.')
+    throw new Error(`${tool} requires a nonempty file and positive integer line/column.`)
   }
   return { file: args.file, line: args.line, column: args.column, changes: args.changes ?? 'sentence' }
 }
@@ -113,7 +120,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (!resolved[field].trim()) throw new Error(`tool-rocq: ${field} must be nonempty`)
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
-  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries', 'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs'] as const) {
+  for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries',
+    'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs', 'lookupMaxFiles', 'lookupMaxFileBytes', 'lookupMaxResults'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
   for (const field of ['timeoutMs', 'graceMs', 'cacheIdleMs'] as const) {
@@ -207,6 +215,37 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (candidate === undefined) throw new RocqProcessError('CANDIDATE_UNAVAILABLE', 'This result retained feedback only because the candidate exceeded maxStdoutBytes. Start a shorter trial.')
     return { candidate, response }
   }
+  ctx.tools.register(defineTool({
+    name: 'rocq_lookup',
+    description: 'Find Coq/Rocq declarations in the real environment before a source sentence. Look up known names in one call or search by a Rocq Search pattern, symbols, module, or the focused goal. Results include signatures and whether the declaration can be used at this position. Project scope also finds declarations in mapped source files and identifies import candidates. Default to statements. Expand one fully qualified name with view proof or definition to read its source body.',
+    parameters: {
+      file: { type: 'string', required: true, description: 'Coq/Rocq context file, absolute or session-relative.' },
+      line: { type: 'integer', required: true, description: 'One-based source line at the statement to query before. Use EOF for the final environment.' },
+      column: { type: 'integer', required: true, description: 'One-based Unicode scalar column.' },
+      names: { type: 'array', items: { type: 'string' }, description: 'Exact short or fully qualified names. Use without pattern, symbols or goal.' },
+      pattern: { type: 'string', description: 'Rocq Search argument, such as "(_ = _)" or "(length _)". Supply the pattern without the Search command.' },
+      symbols: { type: 'array', items: { type: 'string' }, description: 'Require each symbol in a matching declaration. Also filters project source matches by the symbol basenames.' },
+      goal: { type: 'boolean', description: 'Match the first focused goal in the current proof.' },
+      module: { type: 'string', description: 'Restrict results to a fully qualified module and its descendants.' },
+      scope: { type: 'string', enum: ['environment', 'project'], description: 'Default environment. Use project to also search mapped source files.' },
+      view: { type: 'string', enum: ['statement', 'definition', 'proof'], description: 'Default statement. For a source body, supply one fully qualified name and select its definition or proof.' },
+      limit: { type: 'integer', description: `Maximum matches, up to ${resolved.lookupMaxResults}.` },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    timeoutMs: resolved.timeoutMs,
+    async execute(args, exec) {
+      const { file, line, column, ...lookup } = args
+      return withAgent(exec, async (agent, signal) => {
+        const request = await resolveSource(resolveRequest({ file, line, column }, 'rocq_lookup'), agent, signal)
+        return runQuery(ctx.subprocess, spec, { ...request, lookup, limits: {
+          files: resolved.lookupMaxFiles, fileBytes: resolved.lookupMaxFileBytes, results: resolved.lookupMaxResults,
+        } }, signal)
+      })
+    },
+    presentCall: args => ({ card: 'generic', title: 'rocq_lookup', kind: 'search',
+      rawInput: args.names?.join(', ') ?? args.pattern ?? args.symbols?.join(', ') ?? args.module ?? (args.goal ? 'Focused goal' : undefined),
+      locations: [{ path: args.file, line: args.line }] }),
+  }))
   ctx.tools.register(defineTool({
     name: 'rocq_inspect',
     description: 'Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or relative to the session directory; line and column start at 1, columns count Unicode characters. changes defaults to sentence (before, sentence diff, current); prefix shows every proof-state change from file start; none shows only current state. Returns a concise text report. Coq dependencies must already be compiled in the configured environment.',
