@@ -228,6 +228,15 @@ export function renderCompileContext(state: RocqProofState, maxChars: number): s
   return characters.length <= maxChars ? characters.join('') : characters.slice(0, maxChars - notice.length).join('') + notice
 }
 
+/**
+ * Print the goals and hypotheses from a completed trial observation.
+ * @param state - The latest fully received proof state.
+ * @returns Text for the timeout report's proof-state section.
+ */
+export function renderObservedState(state: RocqProofState): string {
+  return stateLines(state).join('\n')
+}
+
 /** Inclusive one-based candidate-sentence or local-hypothesis interval. */
 export interface RocqRange {
   readonly start: number

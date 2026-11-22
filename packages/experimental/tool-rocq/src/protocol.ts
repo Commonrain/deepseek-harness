@@ -55,6 +55,29 @@ const response = z.discriminatedUnion('status', [
 
 /** Printable proof state admitted from the native process. */
 export type RocqProofState = z.infer<typeof state>
+
+const progressSentence = { index: z.number().int().positive(), position, text: z.string().nullable(),
+  candidateStart: position.nullable(), phase: z.enum(['prefix', 'candidate']) }
+const progress = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('phase'), phase: z.enum(['setup', 'prefix', 'candidate']), state: state.nullable().optional() }),
+  z.object({ event: z.literal('started'), ...progressSentence }),
+  z.object({ event: z.literal('completed'), ...progressSentence, state: state.nullable() }),
+])
+
+/** A bounded observation emitted by a native trial before its terminal reply. */
+export type RocqTrialProgress = z.infer<typeof progress>
+
+/**
+ * Validate a progress frame while leaving greetings and terminal replies to their own decoders.
+ * @param value - Parsed JSON from the native protocol pipe.
+ * @returns A validated progress event, or undefined for another frame type.
+ * @throws When a recognized progress frame violates the protocol.
+ */
+export function readTrialProgress(value: unknown): RocqTrialProgress | undefined {
+  if (typeof value !== 'object' || value === null || !('operation' in value) || value.operation !== 'trial-progress') return undefined
+  if (!('schemaVersion' in value) || value.schemaVersion !== 1) throw new Error('Unsupported Rocq trial progress version.')
+  return progress.parse(value)
+}
 /** One goal with its printed local context. */
 export type RocqGoal = z.infer<typeof goal>
 /** One native sentence delta. */

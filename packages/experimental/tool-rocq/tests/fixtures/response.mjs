@@ -19,10 +19,10 @@ if (process.argv.includes('--fixture-hang')) {
   process.stdout.write('not JSON\n')
   process.exitCode = 1
 } else if (process.argv.includes('--fixture-bad-exit')) {
-  process.stdout.write(readFileSync(flag('--fixture-response'), 'utf8'))
+  process.stdout.write(JSON.stringify(JSON.parse(readFileSync(flag('--fixture-response'), 'utf8'))) + '\n')
   process.exitCode = 3
 } else {
   const input = flag('--fixture-response')
   if (input === undefined) throw new Error('--fixture-response is required')
-  process.stdout.write(readFileSync(input, 'utf8'))
+  process.stdout.write(JSON.stringify(JSON.parse(readFileSync(input, 'utf8'))) + '\n')
 }

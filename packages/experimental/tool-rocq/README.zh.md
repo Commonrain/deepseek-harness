@@ -111,7 +111,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-工具用 `file`、`line`、`column`、`code` 发起新试验，或用 `result` 读取已有快照，以及可选的目标/假设选择或语句区间。报告包含 `State after candidate` 或 `Last valid state before error`、去重后的目标数量、带编号的局部上下文或所选变化，以及 `Elapsed`。缓存试验还显示 `Prefix cache: miss`、`hit` 或 `bypass`。跨聚焦分组的同一目标只计数一次。区间差异不重复打印变化前的目标，已打印过的相同结论使用引用；未变化的步骤不重复环境。默认最终环境已显示的完整局部上下文前缀若在 Coq 错误中重复出现，会替换为引用。候选失败仍是试验反馈；前缀和基础设施失败设置 `isError: true`。
+工具用 `file`、`line`、`column`、`code` 发起新试验，或用 `result` 读取已有快照，以及可选的目标/假设选择或语句区间。报告包含 `State after candidate` 或 `Last valid state before error`、去重后的目标数量、带编号的局部上下文或所选变化，以及 `Elapsed`。缓存试验还显示 `Prefix cache: miss`、`hit` 或 `bypass`。跨聚焦分组的同一目标只计数一次。区间差异不重复打印变化前的目标，已打印过的相同结论使用引用；未变化的步骤不重复环境。默认最终环境已显示的完整局部上下文前缀若在 Coq 错误中重复出现，会替换为引用。候选失败仍是试验反馈；前缀和基础设施失败设置 `isError: true`。 超时属于工具错误。它根据收到的记录报告最近观察到的阶段、正在执行的语句和最后完成的语句。只有收到完整状态，才会显示 `Last confirmed proof state`。源码前缀使用源码坐标，候选语句使用相对提交文本的坐标。超时报告不会生成结果或候选引用。
 
 #### Token 影响
 

@@ -384,6 +384,20 @@ describe('rocq_try through real Loader composition', () => {
     expect(result.content[0]?.type === 'text' ? result.content[0].text : undefined).toContain('rocq_try exceeded 150 ms')
   })
 
+  it.runIf(process.env.ROCQ_NATIVE_BINARY).each([false, true])('reports the last confirmed proof state on native timeout (cache: %s)', async (cacheEnabled) => {
+    const { trial, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [], cacheEnabled,
+      timeoutMs: 1500, graceMs: 250, ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+    const path = join(directory, 'Subject.v')
+    const before = await readFile(path, 'utf8')
+    const result = await trial({ file: 'Subject.v', line: 3, column: 5, code: 'intros P HP.\ndo 100000000 idtac.' })
+    expect(result.error?.info).toMatchObject({ code: 'ROCQ_TIMEOUT' })
+    const text = result.content.find(part => part.type === 'text')?.text
+    expect(text).toContain('Last sentence observed in progress: candidate line 2, column 1 (do 100000000 idtac.)')
+    expect(text).toContain('Last completed sentence: candidate line 1, column 1 (intros P HP.)')
+    expect(text).toContain('Last confirmed proof state:\nP : Prop\nHP : P\n⊢ P')
+    expect(await readFile(path, 'utf8')).toBe(before)
+  })
+
   it.runIf(process.env.ROCQ_NATIVE_BINARY)('uses the real prover for independent successful and rejected candidates', async () => {
     const { trial, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [],
       ...process.env.ROCQ_OPAM_SWITCH ? { cacheEnabled: true, opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })

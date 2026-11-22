@@ -138,6 +138,8 @@ The CLI tests reconstruct the final state from prefix deltas, compare owner-loca
 
 Pass `--try-stdin` to read UTF-8 candidate code from stdin and execute it before the selected sentence. A column past the line-end cursor inserts at the end of that line. A line beyond the file appends at EOF. The trial executes only the source prefix and candidate. Prefix statements run once in source order; candidate parsing starts only after the prefix succeeds. Each call uses an in-memory document under the real file path, replays the real prefix, and discards its prover state. It never applies source edits. Tactic/plugin external I/O is not rolled back. The shared timeout and event/output budgets still apply. Trials always return per-candidate-sentence deltas, regardless of `--changes`. Adding `--expect-source-version VERSION` checks the source bytes before a one-shot trial executes. A mismatch returns `SOURCE_CHANGED`.
 
+Add `--trial-progress-bytes N` to receive bounded `trial-progress` JSON lines before the terminal reply in one-shot or cache-worker mode. Read and drain the pipe while the trial is running. A start event precedes execution and a completion event follows success. Candidate observations can include a confirmed printable proof state. The frame budget can omit the state or sentence text while preserving the location. Use complete frames only after interruption. The default mode emits the terminal reply without progress events.
+
 ```sh
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```

@@ -4,7 +4,7 @@ module Stream = Gramlib.Stream
 
 type failure = { phase : string; code : string; message : string; details : Yojson.Safe.t }
 
-let run ?checkpoint ?at_prefix (options : Inspect.options) code =
+let run ?checkpoint ?at_prefix ?progress (options : Inspect.options) code =
   let {Inspect.source; project; line; column; max_events; check_cancelled; _} = options in
   let started = Unix.gettimeofday () in
   let eof = String.length source.text in
@@ -45,11 +45,22 @@ let run ?checkpoint ?at_prefix (options : Inspect.options) code =
     let sentence input index first last =
       `Assoc ["index", `Int index; "text", `String (Source.slice input first last);
               "range", Source.range input first last] in
+    let report phase event fields =
+      Option.iter (fun emit -> emit (`Assoc (["schemaVersion", `Int 1; "operation", `String "trial-progress";
+        "phase", `String phase; "event", `String event] @ fields ()))) progress in
+    let candidate_start_position = ref None in
+    let report_sentence phase event input index first last proof =
+      report phase event (fun () ->
+        let position = Source.position input first in
+        ["index", `Int index; "position", position; "text", `String (Source.slice input first last);
+         "candidateStart", Stdlib.Option.value ~default:`Null !candidate_start_position;
+         "state", (match proof with None -> `Null | Some state -> Snapshot.to_json state)]) in
     let interpret input ~phase index first last ast =
       (if phase = "prefix" then match ast.CAst.v.Vernacexpr.expr with
        | Vernacexpr.VernacSynterp (Vernacexpr.VernacLoad _ | Vernacexpr.VernacExtraDependency _) -> reusable := false
        | _ -> ());
       messages := [];
+      report_sentence phase "started" input index first last None;
       match capture (fun () -> Interpreter.execute !state ast) with
       | Ok after ->
           state := after;
@@ -57,7 +68,9 @@ let run ?checkpoint ?at_prefix (options : Inspect.options) code =
           if phase = "candidate" then records := `Assoc [
             "sentence", sentence input index first last; "status", `String "ok";
             "delta", Diff.between !previous snapshot; "diagnostics", `List (List.rev !messages)] :: !records;
-          previous := snapshot
+          previous := snapshot;
+          report_sentence phase "completed" input index first last
+            (if phase = "candidate" then Some snapshot else None)
       | Error captured ->
           let message, _ = error_json input captured first last in
           let diagnostic = `Assoc ["severity", `String "error"; "message", `String message] in
@@ -102,6 +115,7 @@ let run ?checkpoint ?at_prefix (options : Inspect.options) code =
             failure := Some {phase = "prefix"; code = "PARSE_ERROR"; message; details = `Assoc ["range", range]};
             None
           end in
+    report "prefix" "phase" (fun () -> []);
     let selected = locate () in
     let before = !previous in
     let prefix_done = Unix.gettimeofday () in
@@ -110,9 +124,11 @@ let run ?checkpoint ?at_prefix (options : Inspect.options) code =
       let separator = if inline then " " else "\n" in
       let virtual_source = Source.of_text source.path (Source.slice source 0 start ^ separator ^ code ^ "\n") in
       let candidate_start = start + 1 in
+      candidate_start_position := Some (Source.position virtual_source candidate_start);
       (match selected with
       | None -> ()
       | Some _ ->
+          report "candidate" "phase" (fun () -> ["state", Snapshot.to_json before]);
           let stream, parser = Interpreter.make_parser virtual_source candidate_start in
           let rec execute () =
             step_budget ();

@@ -124,8 +124,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs', 'lookupMaxFiles', 'lookupMaxFileBytes', 'lookupMaxResults'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
+  const maxTimerMs = 2_147_483_647
   for (const field of ['timeoutMs', 'graceMs', 'cacheIdleMs'] as const) {
-    if (resolved[field] > 2_147_483_647) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
+    if (resolved[field] > maxTimerMs) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
   if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
   if (!Number.isSafeInteger(resolved.compileFeedbackTimeoutMs)
@@ -210,6 +211,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const result = results.retain(agent, response, { file, line, column, code }, relative(spec.cwd, file), hasCandidate)
     return renderTrial(response, request.view, resolved.maxReportChars, { result, read: false, hasCandidate })
   }
+  const trialGuardMs = resolved.timeoutMs + 2 * resolved.graceMs
   const readCandidate = (agent: CallingAgent, reference: string) => {
     const { candidate, response } = results.read(agent, reference)
     if (candidate === undefined) throw new RocqProcessError('CANDIDATE_UNAVAILABLE', 'This result retained feedback only because the candidate exceeded maxStdoutBytes. Start a shorter trial.')
@@ -287,7 +289,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
     },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-    timeoutMs: resolved.timeoutMs,
+    // The native deadline and process cleanup settle before the outer tool guard.
+    ...trialGuardMs <= maxTimerMs ? { timeoutMs: trialGuardMs } : {},
     async execute(args, exec) {
       const sourceArgs = [args.file, args.line, args.column, args.code].some(value => value !== undefined)
       const edits = args.append !== undefined || args.replace !== undefined

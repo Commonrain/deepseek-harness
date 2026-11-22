@@ -1,5 +1,5 @@
 /** Alternate subprocess outcomes must not publish a successful proof report. */
-import { Writable } from 'node:stream'
+import { Readable, Writable } from 'node:stream'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -23,7 +23,8 @@ async function setup(text: string | undefined, outcome: SubprocessOutcome = { ex
   await ctx.plugin(LocalSubprocess)
   const terminate = vi.fn()
   const waitForExit = vi.fn(async () => true)
-  const handle: SubprocessHandle = { stdin, stdout: undefined, stderr: undefined, control: undefined,
+  const stdout = stdin && text !== undefined ? Readable.from([Buffer.from(JSON.stringify(JSON.parse(text)) + '\n')]) : undefined
+  const handle: SubprocessHandle = { stdin, stdout, stderr: undefined, control: undefined,
     done: Promise.resolve(outcome), terminate, waitForExit,
     collected: text === undefined ? {} : { stdout: { readFrom: () => ({ text, nextOffset: text.length, lossy: false }) } },
   }

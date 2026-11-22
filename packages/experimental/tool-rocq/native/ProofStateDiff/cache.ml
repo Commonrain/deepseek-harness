@@ -31,7 +31,7 @@ let annotate status = function
   | `Assoc fields -> `Assoc (("cache", `String status) :: fields)
   | value -> value
 
-let worker ~options ~timeout ~max_bytes ~valid ~emit ~timed_out =
+let worker ~options ~timeout ~max_bytes ~valid ~emit ~timed_out ?progress () =
   let source = options.Inspect.source in
   let file = source.Source.path in
   let arm () =
@@ -94,5 +94,5 @@ let worker ~options ~timeout ~max_bytes ~valid ~emit ~timed_out =
             next ()
           end;
           `Null, 0 in
-        ignore (Trial.run ~checkpoint options first)
+        ignore (Trial.run ~checkpoint ?progress options first)
   with error -> disarm (); answer_error error

@@ -138,6 +138,8 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 
 传入 `--try-stdin` 从 stdin 读取 UTF-8 候选代码，在选中语句执行前试验。列号超过行尾光标位置时在本行末尾插入。行号超出文件时在文件末尾追加。试验只执行源码前缀和候选。前缀语句按源码顺序运行一次；只有前缀成功后才开始解析候选。每次调用在真实文件路径下建立内存文档，重放真实前缀，并丢弃 prover 状态。不会应用源码修改。tactic/插件的外部 I/O 不回滚。共用的超时和事件/输出预算仍然有效。无论 `--changes` 如何设置，试验始终返回每条候选语句的 delta。 指定 `--expect-source-version VERSION` 会在单次试验执行前核对源码字节。版本不匹配时返回 `SOURCE_CHANGED`。
 
+添加 `--trial-progress-bytes N` 可在单次查询或缓存 worker 的最终响应前接收有大小限制的 `trial-progress` JSON 行。试验期间需要持续读取管道。开始事件在执行前发出，完成事件在成功后发出。候选进度可以包含已确认的可打印证明状态。单帧预算可能省略状态或语句文本，保留位置。中断后只使用完整的帧。默认模式直接输出最终响应。
+
 ```sh
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```

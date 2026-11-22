@@ -12,6 +12,7 @@ let run () =
   let expected_version = ref None in
   let coq_args = ref [] and pretty = ref false and trial = ref false and lookup = ref false in
   let cache_worker = ref false and max_frame_bytes = ref 16_000_000 in
+  let trial_progress_bytes = ref None in
   let lookup_files = ref 512 and lookup_bytes = ref 2_000_000 and lookup_results = ref 12 in
   let set reference value = reference := Some value in
   let specs = [
@@ -25,6 +26,7 @@ let run () =
     "--timeout", Arg.Set_float timeout, "SECONDS Wall-clock budget (default 60)";
     "--max-events", Arg.Set_int max_events, "N VsRocq event budget per parse/execution (default 1000000)";
     "--try-stdin", Arg.Set trial, " Read a candidate from stdin; execute before the selected sentence without editing the file";
+    "--trial-progress-bytes", Arg.Int (set trial_progress_bytes), "N Emit compact trial progress frames up to N bytes";
     "--lookup-stdin", Arg.Set lookup, " Read a JSON declaration query from stdin";
     "--lookup-max-files", Arg.Set_int lookup_files, "N Maximum project source files examined";
     "--lookup-max-file-bytes", Arg.Set_int lookup_bytes, "N Maximum size of each source or index file";
@@ -50,6 +52,8 @@ let run () =
     Errors.raise_error "INVALID_ARGUMENTS" "--lookup-stdin requires positive lookup limits and a one-shot lookup.";
   if !cache_worker && (!pretty || not !trial || !max_frame_bytes < 1) then
     Errors.raise_error "INVALID_ARGUMENTS" "--cache-worker requires --try-stdin, a positive frame limit and compact JSON.";
+  Option.iter (fun bytes -> if bytes < 256 || !pretty || not !trial then
+    Errors.raise_error "INVALID_ARGUMENTS" "--trial-progress-bytes requires --try-stdin, compact JSON and at least 256 bytes.") !trial_progress_bytes;
   if !expected_version <> None && (not !trial || !cache_worker) then
     Errors.raise_error "INVALID_ARGUMENTS" "--expect-source-version requires a one-shot trial.";
   if !no_project && !project_file <> None then
@@ -57,12 +61,22 @@ let run () =
   let output = Unix.out_channel_of_descr (Unix.dup Unix.stdout) in
   Unix.dup2 Unix.stderr Unix.stdout;
   let emitted = ref false in
-  let emit result =
-    let text = if !pretty then Yojson.Safe.pretty_to_string result else Yojson.Safe.to_string result in
+  let write_frame text =
     output_string output text;
     output_char output '\n';
-    flush output;
+    flush output in
+  let emit result =
+    write_frame (if !pretty then Yojson.Safe.pretty_to_string result else Yojson.Safe.to_string result);
     emitted := true in
+  let progress = Option.map (fun limit frame ->
+    let fields = Yojson.Safe.Util.to_assoc frame in
+    let replace key fields = List.map (fun (name, value) -> name, if name = key then `Null else value) fields in
+    let text = Yojson.Safe.to_string frame in
+    if String.length text <= limit then write_frame text else
+      let trimmed = Yojson.Safe.to_string (`Assoc (replace "state" fields)) in
+      if String.length trimmed <= limit then write_frame trimmed else
+        let position = Yojson.Safe.to_string (`Assoc (replace "text" (replace "state" fields))) in
+        if String.length position <= limit then write_frame position) !trial_progress_bytes in
   (* Coq's argument parser can exit directly rather than raise an exception. *)
   at_exit (fun () -> if not !emitted then begin
     ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = 0.});
@@ -87,6 +101,8 @@ let run () =
       try
         if not !cache_worker then
           ignore (Unix.setitimer Unix.ITIMER_REAL {Unix.it_interval = 0.; it_value = !timeout});
+        if not !cache_worker then Option.iter (fun report -> report (`Assoc ["schemaVersion", `Int 1;
+          "operation", `String "trial-progress"; "event", `String "phase"; "phase", `String "setup"])) progress;
         if !lookup && (Unix.stat file).Unix.st_size > !lookup_bytes then
           Errors.raise_error "INPUT_LIMIT" "The lookup context file exceeds the configured file size limit.";
         let source = Source.read file in
@@ -109,7 +125,7 @@ let run () =
             with Sys_error _ | Unix.Unix_error _ | Errors.Error _ -> false in
           let project_version = Option.map (fun path -> Digest.file path) project.file in
           let valid () = valid () && (try Option.map Digest.file project.file = project_version with Sys_error _ -> false) in
-          Cache.worker ~options ~timeout:!timeout ~max_bytes:!max_frame_bytes ~valid ~emit ~timed_out;
+          Cache.worker ~options ~timeout:!timeout ~max_bytes:!max_frame_bytes ~valid ~emit ~timed_out ?progress ();
           `Null, 0
         end else if !trial || !lookup then begin
           let buffer = Buffer.create 256 in
@@ -124,7 +140,7 @@ let run () =
             Lookup.run options {files = !lookup_files; file_bytes = !lookup_bytes; results = !lookup_results} code
           else begin
             if String.trim code = "" then Errors.raise_error "INVALID_ARGUMENTS" "The candidate must not be empty.";
-            Trial.run options code
+            Trial.run ?progress options code
           end
         end else Inspect.run options in
         if not !cache_worker then check_cancelled ();

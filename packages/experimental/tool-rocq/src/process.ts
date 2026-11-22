@@ -8,6 +8,7 @@ import type { LookupLimits, LookupRequest } from './lookup.ts'
 import { parseLookupResponse, renderLookup } from './lookup.ts'
 import type { RocqBackendResponse, RocqTrialResponse } from './protocol.ts'
 import { parseResponse, parseTrialResponse } from './protocol.ts'
+import { RocqTrialFrames } from './progress.ts'
 import { diagnosticText, renderResponse, renderTrial } from './render.ts'
 import type { RocqChanges, RocqTrialView } from './render.ts'
 
@@ -74,6 +75,33 @@ export class RocqProcessError extends HarnessError {
 }
 
 /**
+ * Request bounded progress on a native trial's stdout protocol pipe.
+ * @param spec - Resolved frame and report budgets.
+ * @returns CLI arguments when the frame budget can carry a progress record.
+ */
+export function trialProgressArgs(spec: RocqProcessSpec): string[] {
+  const bytes = Math.floor(Math.min(spec.maxStdoutBytes, spec.maxReportChars * 4))
+  return bytes < 256 ? [] : ['--trial-progress-bytes', String(bytes)]
+}
+
+async function readTrialOutput(stdout: Readable, progress: RocqTrialFrames): Promise<string> {
+  let result: string | undefined
+  for await (const chunk of stdout) {
+    try {
+      progress.push(chunk, (text) => {
+        if (result !== undefined) throw new Error('More than one terminal reply.')
+        result = text
+      })
+    } catch (error: unknown) {
+      if (error instanceof RangeError) throw new RocqProcessError('OUTPUT_LIMIT', error.message)
+      throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned invalid trial frames. Rebuild the native executable.', { cause: error })
+    }
+  }
+  if (result === undefined) throw new RocqProcessError('PROCESS', 'ProofStateDiff exited without a complete trial reply.')
+  return result
+}
+
+/**
  * Execute one native query and return only its compact proof report.
  * @param subprocess - Provider sharing the filesystem's execution world.
  * @param spec - Resolved command and bounds.
@@ -91,6 +119,7 @@ export async function runQuery(
 ): Promise<string> {
   signal.throwIfAborted()
   const trial = 'code' in query
+  const progress = trial ? new RocqTrialFrames(spec.maxStdoutBytes) : undefined
   const lookup = 'lookup' in query
   const tool = trial ? 'rocq_try' : lookup ? 'rocq_lookup' : 'rocq_inspect'
   const stdin = trial ? query.code : lookup ? JSON.stringify(query.lookup) : undefined
@@ -100,7 +129,7 @@ export async function runQuery(
   }, spec.timeoutMs)
   const combined = AbortSignal.any([signal, deadline.signal])
   const argv = [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
-    '--changes', query.changes, ...trial ? ['--try-stdin'] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
+    '--changes', query.changes, ...trial ? ['--try-stdin', ...trialProgressArgs(spec)] : [], '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
     ...lookup ? ['--lookup-stdin', '--max-frame-bytes', String(spec.maxStdoutBytes), '--lookup-max-files', String(query.limits.files),
       '--lookup-max-file-bytes', String(query.limits.fileBytes), '--lookup-max-results', String(query.limits.results)] : [],
     ...trial && query.expectedSourceVersion !== undefined ? ['--expect-source-version', query.expectedSourceVersion] : [],
@@ -108,7 +137,13 @@ export async function runQuery(
     ...spec.coqArgs.length === 0 ? [] : ['--', ...spec.coqArgs]]
   try {
     const handle = subprocess.spawn({ argv, cwd: spec.cwd, graceMs: spec.graceMs, signal: combined,
-      stdio: { stdin: stdin === undefined ? 'ignore' : 'pipe', stdout: { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
+      stdio: { stdin: stdin === undefined ? 'ignore' : 'pipe', stdout: trial ? 'pipe' : { maxBytes: spec.maxStdoutBytes }, stderr: { maxBytes: spec.maxStderrBytes } } })
+    const reading = progress && handle.stdout
+      ? readTrialOutput(handle.stdout, progress).then(text => ({ text }), (error: unknown) => {
+        handle.terminate()
+        return { error }
+      })
+      : undefined
     let input: Promise<unknown> = Promise.resolve(undefined)
     try {
       if (stdin !== undefined && handle.stdin === undefined) throw new RocqProcessError('PROCESS', `${tool} requires a subprocess stdin pipe.`)
@@ -117,10 +152,16 @@ export async function runQuery(
         : Promise.resolve(undefined)
       const outcome = await handle.done
       const inputError = await input
+      const received = await reading
+      if (progress && combined.aborted && combined.reason instanceof RocqProcessError && combined.reason.code === 'ROCQ_TIMEOUT') {
+        throw new RocqProcessError('TIMEOUT', progress.timeout(spec.timeoutMs, spec.maxReportChars))
+      }
       combined.throwIfAborted()
       if (inputError !== undefined) throw new RocqProcessError('PROCESS', `${tool} could not send the complete ${trial ? 'candidate' : 'lookup request'}.`, { cause: inputError })
+      if (received && 'error' in received && received.error instanceof RocqProcessError && received.error.code !== 'ROCQ_PROCESS') throw received.error
       if (outcome.signal !== null) throw new RocqProcessError('PROCESS', `ProofStateDiff terminated with ${outcome.signal}; no proof state is trusted.`)
-      const output = handle.collected.stdout?.readFrom(0)
+      if (received && 'error' in received) throw received.error
+      const output = trial ? received && { text: received.text, lossy: false } : handle.collected.stdout?.readFrom(0)
       if (output === undefined) throw new RocqProcessError('PROCESS', 'The subprocess provider did not collect ProofStateDiff stdout.')
       if (output.lossy) throw new RocqProcessError('OUTPUT_LIMIT', `ProofStateDiff JSON exceeded ${spec.maxStdoutBytes} bytes. Increase maxStdoutBytes or inspect a shorter prefix.`)
       const stderr = handle.collected.stderr?.readFrom(0).text ?? ''
@@ -135,11 +176,19 @@ export async function runQuery(
         if (outcome.exitCode !== 0) throw new RocqProcessError('PROCESS', `ProofStateDiff reported lookup success but exited ${outcome.exitCode}.`)
         return renderLookup(result, query.lookup, spec.maxReportChars)
       }
-      return renderQueryResult(output.text, outcome.exitCode, stderr, spec, query, onTrial, onInspection)
+      try {
+        return renderQueryResult(output.text, outcome.exitCode, stderr, spec, query, onTrial, onInspection)
+      } catch (error: unknown) {
+        if (progress && error instanceof RocqProcessError && error.code === 'ROCQ_TIMEOUT') {
+          throw new RocqProcessError('TIMEOUT', progress.timeout(spec.timeoutMs, spec.maxReportChars), { cause: error })
+        }
+        throw error
+      }
     } finally {
       handle.terminate()
       await handle.waitForExit()
       await input
+      await reading
     }
   } finally {
     clearTimeout(timeout)

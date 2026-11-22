@@ -1,7 +1,8 @@
 /** Plugin-owned prefix processes with isolated trials, bounded frames and idle eviction. */
 import type { SubprocessHandle, SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { z } from 'zod'
-import { RocqProcessError, renderQueryResult, runQuery } from './process.ts'
+import { RocqProcessError, renderQueryResult, runQuery, trialProgressArgs } from './process.ts'
+import { RocqTrialFrames } from './progress.ts'
 import type { RocqTrialResponse } from './protocol.ts'
 import type { RocqProcessSpec, RocqTrialQuery } from './process.ts'
 
@@ -20,7 +21,7 @@ const reply = z.object({ exitCode: z.number().int(), result: z.record(z.string()
 
 class Worker {
   private pending: { resolve: (text: string) => void; reject: (error: Error) => void } | undefined
-  private buffer = Buffer.alloc(0)
+  private readonly frames: RocqTrialFrames
   private failure: Error | undefined
   private closed = false
   private readonly ready: Promise<string>
@@ -32,12 +33,13 @@ class Worker {
   idle: ReturnType<typeof setTimeout> | undefined
 
   constructor(subprocess: SubprocessRuntime, readonly spec: RocqProcessSpec, query: RocqTrialQuery, signal: AbortSignal) {
+    this.frames = new RocqTrialFrames(spec.maxStdoutBytes)
     this.ready = this.read()
     // Readiness may reject before the first caller reaches exchange().
     void this.ready.catch(() => {})
     this.handle = subprocess.spawn({
       argv: [...spec.argv, '--file', query.file, '--line', String(query.line), '--column', String(query.column),
-        '--try-stdin', '--cache-worker', '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
+        '--try-stdin', '--cache-worker', ...trialProgressArgs(spec), '--timeout', String(spec.timeoutMs / 1000), '--max-events', String(spec.maxEvents),
         '--max-frame-bytes', String(spec.maxStdoutBytes),
         ...spec.projectRoot === undefined ? [] : ['--project-root', spec.projectRoot],
         ...spec.coqArgs.length === 0 ? [] : ['--', ...spec.coqArgs]],
@@ -62,19 +64,15 @@ class Worker {
 
   private data = (chunk: Buffer): void => {
     if (this.failure) return
-    const newline = chunk.indexOf(10)
-    if (this.buffer.length + chunk.length > this.spec.maxStdoutBytes) {
-      this.fail(new RocqProcessError('OUTPUT_LIMIT', `The prefix response exceeded ${this.spec.maxStdoutBytes} bytes.`))
-    } else if (newline !== -1 && (newline !== chunk.length - 1 || this.pending === undefined)) {
-      this.fail(new RocqProcessError('CACHE_PROTOCOL', 'The prefix process emitted an unexpected response frame.'))
-    } else {
-      this.buffer = Buffer.concat([this.buffer, chunk])
-      if (newline !== -1) {
-        const text = this.buffer.toString('utf8')
-        this.buffer = Buffer.alloc(0)
-        this.pending?.resolve(text)
+    try {
+      this.frames.push(chunk, (text) => {
+        if (this.pending === undefined) throw new Error('Unexpected terminal reply.')
+        this.pending.resolve(text)
         this.pending = undefined
-      }
+      })
+    } catch (error: unknown) {
+      this.fail(error instanceof RangeError ? new RocqProcessError('OUTPUT_LIMIT', error.message)
+        : new RocqProcessError('CACHE_PROTOCOL', 'The prefix process emitted an invalid response frame.', { cause: error }))
     }
   }
 
@@ -98,6 +96,7 @@ class Worker {
     const frame = JSON.stringify({ code: query.code, sourceVersion: query.expectedSourceVersion }) + '\n'
     if (Buffer.byteLength(frame) > this.spec.maxStdoutBytes) throw new RocqProcessError('INPUT_LIMIT', 'The candidate exceeds maxStdoutBytes; shorten it or increase the limit.')
     if (this.failure) throw this.failure
+    this.frames.reset()
     const response = this.read()
     this.handle.stdin?.write(frame)
     let result: z.infer<typeof reply>
@@ -107,9 +106,14 @@ class Worker {
       if (error instanceof RocqProcessError) throw error
       throw new RocqProcessError('CACHE_PROTOCOL', 'The prefix process returned an invalid response; rebuild the native executable.', { cause: error })
     }
+    if (this.failure) throw this.failure
     this.reusable = result.result['cache'] !== 'bypass'
     return renderQueryResult(JSON.stringify(result.result), result.exitCode,
       this.handle.collected.stderr?.readFrom(0).text ?? '', this.spec, query, onTrial)
+  }
+
+  timeout(cause: unknown): RocqProcessError {
+    return new RocqProcessError('TIMEOUT', this.frames.timeout(this.spec.timeoutMs, this.spec.maxReportChars), { cause })
   }
 
   stop(): Promise<void> {
@@ -208,7 +212,9 @@ export class RocqPrefixCache {
           return report
         } catch (error: unknown) {
           await this.evict(key, worker)
+          if (deadline.signal.aborted && combined.reason === deadline.signal.reason) throw worker.timeout(error)
           combined.throwIfAborted()
+          if (error instanceof RocqProcessError && error.code === 'ROCQ_TIMEOUT') throw worker.timeout(error)
           if (!rebuilt && error instanceof RocqProcessError && error.code === 'ROCQ_CACHE_STALE') { rebuilt = true; continue }
           throw error
         } finally {

@@ -49,5 +49,5 @@ if (args.includes('--cache-worker')) {
   }
 } else {
   for await (const _chunk of process.stdin) { /* The one-shot path consumes its candidate once. */ }
-  process.stdout.write(readFileSync(fixture, 'utf8'))
+  emit(JSON.parse(readFileSync(fixture, 'utf8')))
 }
