@@ -264,6 +264,9 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     if variant in LOOKUP_ARMS:
         profile = "tools"
         config = {**config, "lookup_trial_enabled": variant == "lookup-on"}
+    if variant in config.get("alternatives_limits", {}):
+        profile = "tools"
+        config = {**config, "alternatives_limit": config["alternatives_limits"][variant]}
     try:
         result = run_attempt(config, inputs, metadata, attempt, profile, templates, probe=probe, stop=stop)
     except Exception as error:
@@ -292,6 +295,9 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
         raise ValueError("Run the orchestrator as a non-root user with Docker access")
     if lookup_ab and (probe or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
         raise ValueError("The lookup A/B requires PV-bench with the enhanced profile")
+    alternatives_arms = tuple(config.get("alternatives_limits", {}))
+    if alternatives_arms and (lookup_ab or probe or not same_runtime or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
+        raise ValueError("The alternatives comparison requires PV-bench with one shared enhanced runtime")
     if not probe and not os.environ.get("DEEPSEEK_API_KEY"):
         raise ValueError("Export DEEPSEEK_API_KEY before starting evaluation")
     stop = Event() if stop is None else stop
@@ -304,8 +310,9 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     write_json(root / "image.json", image)
     runtime = {**config, "image": image, "same_runtime": same_runtime}
     versions = json.loads(image_file(runtime, "versions.json"))
-    versions["attempt_versions"] = {variant: versions["tools" if same_runtime else variant]
-                                   for variant in config["variants"]}
+    paired_arms = LOOKUP_ARMS if lookup_ab else alternatives_arms
+    versions["attempt_versions"] = {variant: versions["tools" if same_runtime or paired_arms else variant]
+                                   for variant in (paired_arms or config["variants"])}
     write_json(root / "versions.json", versions)
     templates = (json.loads(image_file(runtime, "tools-template.json"))
                  if any(proof_search_enabled(runtime, variant) for variant in runtime["variants"]) else [])
@@ -324,11 +331,11 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
             if verify_job(runtime, inputs, inputs / "workspace", inputs, "preflight", stop):
                 raise RuntimeError(f"Compiler preflight failed: {inputs / 'preflight.log'}")
         prepared.append((theorem_id, inputs, metadata))
-    if lookup_ab:
+    if paired_arms:
         jobs = [(theorem_id, inputs, metadata, repeat, variant)
                 for repeat in range(1, config["repeats"] + 1)
                 for index, (theorem_id, inputs, metadata) in enumerate(prepared)
-                for variant in (LOOKUP_ARMS if (repeat + index) % 2 == 1 else LOOKUP_ARMS[::-1])]
+                for variant in (paired_arms if (repeat + index) % 2 == 1 else paired_arms[::-1])]
     else:
         jobs = [(theorem_id, inputs, metadata, repeat, variant)
                 for theorem_id, inputs, metadata in prepared

@@ -35,6 +35,7 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
     if variant == "native":
         return rows
     search_enabled = proof_search_enabled(config, variant)
+    alternatives_limit = config.get("alternatives_limit", 4)
     extra = copy.deepcopy(tools_template) if search_enabled else []
     for row in extra:
         if "insert" not in row:
@@ -62,11 +63,14 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
          "config": {"id": "evaluation-parent", "plugins": []}},
         {"id": "tool-rocq", "name": "/opt/project/packages/experimental/tool-rocq/lib/index.js",
          "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args),
+                    **({"maxAlternatives": alternatives_limit} if alternatives_limit > 1 and "alternatives_limit" in config else {}),
                     **({"compileFeedback": True} if config["rocq_compile_feedback"] else {})}},
     ]})
     if "lookup_trial_enabled" in config:
         rows.append({"insert": [{"id": "lookup-control", "name": "/opt/evaluation/lookup-control.mjs",
                                 "config": {"enabled": config["lookup_trial_enabled"]}}]})
+    if alternatives_limit == 1:
+        rows.append({"insert": [{"id": "single-rocq-trial", "name": "/opt/evaluation/single-rocq-trial.mjs"}]})
     if search_enabled:
         rows.append({"id": "llm-pi-ai", "config": {"providers": {"strata": {
             "displayName": "Local proof search", "api": "openai-completions",

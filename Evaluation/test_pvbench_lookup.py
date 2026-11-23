@@ -82,12 +82,20 @@ def inspect_calls(path: Path) -> dict:
                     step += 1
                 if event["type"] == "tool_result" and "Proof context before the failing sentence (rocq_inspect):" in event.get("result", ""):
                     counts["automatic_contexts"] += 1
+                if event["type"] == "tool_result" and re.match(r"^Alternative \d+ matched \(", event.get("result") or ""):
+                    counts["batch_matches"] += 1
                 if event["type"] != "tool_call":
                     continue
                 tool = event["tool"]
                 counts[tool] += 1
                 if tool == "rocq_lookup":
                     lookups.add(step)
+                if tool == "rocq_try":
+                    candidates = (event.get("input") or {}).get("alternatives")
+                    if isinstance(candidates, list):
+                        counts["batch_calls"] += 1
+                        counts["batch_candidates"] += len(candidates)
+                        counts["batch_over_four"] += len(candidates) > 4
                 if tool == "bash":
                     command = (event.get("input") or {}).get("command", "")
                     if SOURCE_SEARCH.search(command):
@@ -100,6 +108,7 @@ def inspect_calls(path: Path) -> dict:
     return {
         "lookup_calls": counts["rocq_lookup"], "try_calls": counts["rocq_try"],
         "inspect_calls": counts["rocq_inspect"], "apply_calls": counts["rocq_apply"],
+        **{key: counts[key] for key in ("batch_calls", "batch_candidates", "batch_over_four", "batch_matches")},
         "automatic_contexts": counts["automatic_contexts"],
         "source_search_calls": counts["grep"] + counts["glob"] + counts["bash_source_search"],
         "read_calls": counts["read"], "bash_compiler_calls": counts["bash_compiler"],
@@ -133,11 +142,14 @@ def paired_ratios(pairs: list[tuple[dict, dict]]) -> dict:
     return ratios
 
 
-def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requests, report="lookup-comparison.json") -> bool:
+def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requests, report="lookup-comparison.json",
+            comparison="comparison.csv", forbid_baseline_lookup=True) -> bool:
     rows = []
     pairs = {}
     with (root / "attempts.csv").open() as handle:
         for attempt in csv.DictReader(handle):
+            if attempt["variant"] not in arms:
+                continue
             path = Path(attempt["attempt"])
             result = json.loads((path / "result.json").read_text())
             usage = result["usage"]
@@ -157,11 +169,11 @@ def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requ
             pairs.setdefault((row["case"], row["repeat"]), {})[row["arm"]] = row
     if not rows:
         raise RuntimeError("No attempts were recorded")
-    with (root / "comparison.csv").open("w", newline="") as handle:
+    with (root / comparison).open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    print(f"Comparison: {root / 'comparison.csv'}", flush=True)
+    print(f"Comparison: {root / comparison}", flush=True)
 
     comparable = []
     unchecked = 0
@@ -171,7 +183,7 @@ def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requ
             continue
         off, on = (group[arm] for arm in arms)
         validate(Path(off["attempt"]), Path(on["attempt"]))
-        if off["lookup_calls"]:
+        if forbid_baseline_lookup and off["lookup_calls"]:
             raise RuntimeError("A baseline attempt called rocq_lookup")
         if all(row["status"] == "pass" and row["usage_complete"] for row in (off, on)):
             comparable.append((off, on))
@@ -189,6 +201,7 @@ def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requ
             "reported_flash_idle_cny": sum(costs) if all(value is not None for value in costs) else None,
             **{key: sum(row[key] for row in group) for key in ("requests", "reported_tokens", "lookup_calls",
               "try_calls", "inspect_calls", "apply_calls", "automatic_contexts",
+              "batch_calls", "batch_candidates", "batch_over_four", "batch_matches",
               "bash_compiler_calls", "bash_coq_query_calls", "source_search_calls", "read_calls")},
         }
         stats = totals[arm]
