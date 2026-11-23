@@ -16,6 +16,13 @@ from test_pvbench_lookup import DEFAULT_CASES, acquire_image, audit_image, measu
 ARMS = ("native", "tools")
 ROCQ_TOOLS = {"rocq_inspect", "rocq_try", "rocq_apply", "rocq_lookup"}
 PLUGIN = "packages/experimental/tool-rocq"
+ROCQ_TOOLS_CASES = [
+    *DEFAULT_CASES,
+    "Engineering/string/strlen",
+    "Codeforces/examples_shard00/P008_1537B_bad_boy",
+    "Algorithms/Floyd_adjacency_matrix_ptr",
+    "Algorithms/kruskal_union_find",
+]
 
 
 def validate_requests(native: Path, tools: Path) -> None:
@@ -40,22 +47,33 @@ def validate_requests(native: Path, tools: Path) -> None:
 
 
 def check_tool_source(image: str) -> None:
-    """Reject a build with stale Rocq tool sources before running either arm."""
-    files = sorted((REPO / PLUGIN / "src").glob("*.ts"))
+    """Reject a build with stale Rocq or shell capture sources before either arm."""
+    source = REPO / PLUGIN / "src"
+    files = sorted([*source.glob("*.ts"), *source.glob("*.mjs"),
+                    REPO / "packages/shell/shell-env/src/index.ts",
+                    REPO / "packages/shell/tool-bash/src/index.ts"])
     locations = ["/opt/project/" + str(path.relative_to(REPO)) for path in files]
     staged = docker("run", "--rm", "--pull=never", "--network", "none", "--read-only", "--cap-drop", "ALL",
-                    "--entrypoint", "cat", image, *locations).stdout
+                    "--entrypoint", "sh", image, "-ec", """
+        for source; do
+            if [ ! -f "$source" ]; then
+                printf 'The evaluation image is missing %s. Rebuild with --build.\\n' "$source" >&2
+                exit 1
+            fi
+        done
+        exec cat -- "$@"
+    """, "check-tool-source", *locations).stdout
     if staged != "".join(file.read_text() for file in files):
-        raise RuntimeError("The image contains different Rocq tool sources. Rebuild with --build.")
+        raise RuntimeError("The image contains different Rocq or shell capture sources. Rebuild with --build.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=HERE / "config.pvbench.example.json")
     parser.add_argument("--image", default="dsh-pvbench:rocq-tools-ab")
-    parser.add_argument("--cases", nargs="+", default=DEFAULT_CASES)
-    parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--jobs", type=int, default=16)
+    parser.add_argument("--cases", nargs="+", default=ROCQ_TOOLS_CASES)
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--max-seconds", type=int)
     parser.add_argument("--dependencies-from", type=Path, default=REPO)
     parser.add_argument("--build", action="store_true", help="Rebuild the image before the comparison")

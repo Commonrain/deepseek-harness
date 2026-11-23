@@ -32,6 +32,9 @@ TOKEN_FIELDS = ("cache_hit_read_tokens", "cache_miss_read_tokens", "write_tokens
 COMPILER = re.compile(r"\b(?:coqc|coqtop)\b|\brocq\s+(?:compile|toplevel)\b")
 COQ_QUERY = re.compile(r"(?:^|[^\w.])(?:Check|About|Locate|Print|Search)\s")
 SOURCE_SEARCH = re.compile(r"\b(?:rg|grep)\s")
+LOCATED_COMPILE_ERROR = re.compile(r'^[ \t]*File "[^"\n]+\.v", lines? \d+(?:-\d+)?'
+                                   r'(?:, characters \d+-\d+)?:[ \t]*\r?\n[ \t]*Error:', re.MULTILINE)
+SHOW_COMMAND = re.compile(r"\bShow(?:[ \t]+\d+)?[ \t]*\.")
 
 
 def acquire_image(config: dict, rebuild: bool, dependencies_from: Path) -> str:
@@ -70,6 +73,7 @@ def inspect_calls(path: Path) -> dict:
     step = 0
     lookups = set()
     shell_queries = set()
+    bash_calls = set()
     if path.is_file():
         with path.open() as stream:
             for line in stream:
@@ -80,8 +84,10 @@ def inspect_calls(path: Path) -> dict:
                     continue
                 if event["type"] == "status" and event.get("phase") == "step_start":
                     step += 1
-                if event["type"] == "tool_result" and "Proof context before the failing sentence (" in event.get("result", ""):
-                    counts["automatic_contexts"] += 1
+                if event["type"] == "tool_result" and event.get("callId") in bash_calls:
+                    result = event.get("result") or ""
+                    counts["automatic_contexts"] += "Proof context before the failing sentence (" in result
+                    counts["bash_located_error_results"] += bool(LOCATED_COMPILE_ERROR.search(result))
                 if event["type"] == "tool_result" and re.match(r"^Alternative \d+ matched \(", event.get("result") or ""):
                     counts["batch_matches"] += 1
                 if event["type"] != "tool_call":
@@ -97,7 +103,9 @@ def inspect_calls(path: Path) -> dict:
                         counts["batch_candidates"] += len(candidates)
                         counts["batch_over_four"] += len(candidates) > 4
                 if tool == "bash":
+                    bash_calls.add(event["callId"])
                     command = (event.get("input") or {}).get("command", "")
+                    counts["bash_show_calls"] += bool(SHOW_COMMAND.search(command))
                     if SOURCE_SEARCH.search(command):
                         counts["bash_source_search"] += 1
                     if COMPILER.search(command):
@@ -110,6 +118,8 @@ def inspect_calls(path: Path) -> dict:
         "inspect_calls": counts["rocq_inspect"], "apply_calls": counts["rocq_apply"],
         **{key: counts[key] for key in ("batch_calls", "batch_candidates", "batch_over_four", "batch_matches")},
         "automatic_contexts": counts["automatic_contexts"],
+        "bash_located_error_results": counts["bash_located_error_results"],
+        "bash_show_calls": counts["bash_show_calls"],
         "source_search_calls": counts["grep"] + counts["glob"] + counts["bash_source_search"],
         "read_calls": counts["read"], "bash_compiler_calls": counts["bash_compiler"],
         "bash_coq_query_calls": counts["bash_coq_query"],
@@ -202,12 +212,15 @@ def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requ
             **{key: sum(row[key] for row in group) for key in ("requests", "reported_tokens", "lookup_calls",
               "try_calls", "inspect_calls", "apply_calls", "automatic_contexts",
               "batch_calls", "batch_candidates", "batch_over_four", "batch_matches",
-              "bash_compiler_calls", "bash_coq_query_calls", "source_search_calls", "read_calls")},
+              "bash_compiler_calls", "bash_coq_query_calls", "bash_located_error_results", "bash_show_calls",
+              "source_search_calls", "read_calls")},
         }
         stats = totals[arm]
         print(f"{arm}: {stats['passed']}/{stats['attempts']} passed, {stats['requests']} requests, "
               f"{stats['agent_seconds'] / 60:.2f} agent min, "
               f"{stats['reported_flash_idle_cny']} reported CNY, {stats['lookup_users']} lookup users")
+        print(f"  {stats['automatic_contexts']}/{stats['bash_located_error_results']} located-error results with "
+              f"automatic proof context, {stats['bash_show_calls']} Bash commands containing Show.")
     ratios = paired_ratios(comparable)
     by_case = {}
     for case in dict.fromkeys(row["case"] for row in rows):
