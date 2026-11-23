@@ -2704,7 +2704,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在源语句、行尾或文件末尾试验 Coq/Rocq 代码。新试验需提供 file、line、column 和 code。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可以读取冻结的反馈；无需重新执行。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。运行高成本自动化或构造 witness 前，比较逻辑分支和可用假设或引理。
+在源语句、行尾或文件末尾试验 Coq/Rocq 代码。提供 file、line、column，并选择 code 或按顺序排列的 alternatives。对看到反馈前就能提出的备选方案，例如应用不同引理，可一次提交。每个候选都从同一源码位置的初始证明状态开始。整批在首个匹配时停止并报告该试验结果。没有匹配时，报告最后一次试验。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可直接读取冻结的反馈。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。
 
 ```json
 {
@@ -2771,6 +2771,21 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     "code": {
       "type": "string",
       "description": "One or more complete Coq sentences to try. May leave goals open."
+    },
+    "alternatives": {
+      "type": "array",
+      "description": "Try 2 to 4 independent snippets in order instead of code. Each entry must be a complete candidate. The whole batch shares one trial deadline.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stop": {
+      "type": "string",
+      "description": "With alternatives only. Default no-goals requires an open proof with no active, unfocused, shelved or given-up goals. Omit Qed from these snippets. Use accepted to stop when Rocq accepts all sentences, including candidates ending in Qed or leaving goals open.",
+      "enum": [
+        "no-goals",
+        "accepted"
+      ]
     },
     "steps": {
       "type": "object",

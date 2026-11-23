@@ -19,7 +19,7 @@ import { RocqPrefixCache } from './cache.ts'
 import { RocqProcessError, runQuery } from './process.ts'
 import type { RocqProcessSpec } from './process.ts'
 import type { RocqQuery, RocqTrialQuery } from './process.ts'
-import type { RocqChanges, RocqRange } from './render.ts'
+import type { RocqChanges, RocqRange, RocqTrialView } from './render.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-rocq'
@@ -54,6 +54,8 @@ export interface Config {
   maxReportChars?: number
   /** Maximum candidate sentences shown in a requested trace interval (default 5). */
   maxTraceSteps?: number
+  /** Maximum ordered alternatives in one rocq_try call (default 4). */
+  maxAlternatives?: number
   /** Reuse read-only prefixes for rocq_try (default true). */
   cacheEnabled?: boolean
   /** Maximum retained prefix processes (default 2). */
@@ -85,7 +87,7 @@ export const Config: z<Config> = z.object({
   maxStdoutBytes: z.number().default(16_000_000), maxReportChars: z.number().default(4_000),
   cacheEnabled: z.boolean().default(true), cacheMaxEntries: z.number().default(2), cacheIdleMs: z.number().default(300_000),
   resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
-  maxTraceSteps: z.number().default(5), maxStderrBytes: z.number().default(64_000),
+  maxTraceSteps: z.number().default(5), maxAlternatives: z.number().min(2).default(4), maxStderrBytes: z.number().default(64_000),
   compileFeedback: z.boolean().default(false), compileFeedbackTimeoutMs: z.number().default(3_000),
   lookupMaxFiles: z.number().default(512), lookupMaxFileBytes: z.number().default(2_000_000), lookupMaxResults: z.number().default(12),
 })
@@ -121,7 +123,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
   for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries',
-    'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs', 'lookupMaxFiles', 'lookupMaxFileBytes', 'lookupMaxResults'] as const) {
+    'cacheIdleMs', 'resultMaxEntries', 'resultIdleMs', 'lookupMaxFiles', 'lookupMaxFileBytes', 'lookupMaxResults', 'maxAlternatives'] as const) {
     if (!Number.isSafeInteger(resolved[field]) || resolved[field] < 1) throw new Error(`tool-rocq: ${field} must be a positive safe integer`)
   }
   const maxTimerMs = 2_147_483_647
@@ -199,6 +201,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if ((await ctx.fs.stat(target, signal))?.type !== 'file') throw new RocqProcessError('SOURCE_FILE', `Source is not a regular file: ${request.file}`)
     return { ...request, file: ctx.fs.processPath(target) }
   }
+  const renderRetained = (request: RocqTrialQuery, agent: CallingAgent, response: RocqTrialResponse,
+    hasCandidate: boolean, heading = ''): string => {
+    const { file, line, column, code } = request
+    const result = results.retain(agent, response, { file, line, column, code }, relative(spec.cwd, file), hasCandidate)
+    return heading + renderTrial(response, request.view, resolved.maxReportChars - heading.length, { result, read: false, hasCandidate })
+  }
   const runTrial = async (request: RocqTrialQuery, agent: CallingAgent, signal: AbortSignal): Promise<string> => {
     if (!request.code.trim()) throw new RocqProcessError('CANDIDATE_EDIT', 'The candidate must be nonempty.')
     const hasCandidate = Buffer.byteLength(request.code) <= spec.maxStdoutBytes
@@ -207,9 +215,40 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     }
     const { response, report } = await runNative(request, signal)
     if (response === undefined) return report
-    const { file, line, column, code } = request
-    const result = results.retain(agent, response, { file, line, column, code }, relative(spec.cwd, file), hasCandidate)
-    return renderTrial(response, request.view, resolved.maxReportChars, { result, read: false, hasCandidate })
+    return renderRetained(request, agent, response, hasCandidate)
+  }
+  const runAlternatives = async (source: RocqQuery, alternatives: readonly string[], stop: 'accepted' | 'no-goals',
+    view: RocqTrialView, agent: CallingAgent, signal: AbortSignal): Promise<string> => {
+    const deadline = new AbortController()
+    const timer = setTimeout(() => {
+      deadline.abort(new RocqProcessError('TIMEOUT', `rocq_try alternatives exceeded ${spec.timeoutMs} ms. Start a shorter batch.`))
+    }, spec.timeoutMs)
+    const combined = AbortSignal.any([signal, deadline.signal])
+    let expectedSourceVersion: string | undefined
+    let rejected = 0
+    try {
+      for (const [index, code] of alternatives.entries()) {
+        const request = { ...source, code, view, ...expectedSourceVersion === undefined ? {} : { expectedSourceVersion } }
+        const { response } = await runNative(request, combined)
+        if (response === undefined) throw new RocqProcessError('PROTOCOL', 'ProofStateDiff returned no trial result.')
+        expectedSourceVersion = response.sourceVersion
+        if (response.status === 'error') rejected++
+        const proof = response.state?.proof
+        const solved = proof != null && !proof.goals.length && !proof.unfocusedGoals.length
+          && !proof.shelvedGoals.length && !proof.givenUpGoals.length
+        const matched = response.status === 'ok' && response.changes.length > 0 && (stop === 'accepted' || solved)
+        const tried = index + 1
+        if (matched || tried === alternatives.length) {
+          const heading = matched
+            ? `Alternative ${tried} matched (${tried}/${alternatives.length} tried, ${rejected} rejected).\n`
+            : `No match (${tried} tried, ${rejected} rejected). Last alternative:\n`
+          return renderRetained(request, agent, response, true, heading)
+        }
+      }
+      throw new Error('Expected at least one Rocq alternative.')
+    } finally {
+      clearTimeout(timer)
+    }
   }
   const trialGuardMs = resolved.timeoutMs + 2 * resolved.graceMs
   const readCandidate = (agent: CallingAgent, reference: string) => {
@@ -269,7 +308,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.',
+    description: 'Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and either code or ordered alternatives. Batch alternatives you can propose before seeing feedback, such as different lemma applications. Each starts at the same source position with fresh proof state. The batch stops at the first match and reports that trial, or reports the last trial if none matches. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project.',
     parameters: {
       result: { type: 'string', description: 'Read a retained trial without execution. Supply selectors only; omit file, line, column and code.' },
       base: { type: 'string', description: 'Retained trial reference to revise and execute again. Omit file, line, column, code and result.' },
@@ -282,6 +321,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       line: { type: 'integer', description: 'One-based line of the statement to replace. A line beyond the file appends at EOF.' },
       column: { type: 'integer', description: 'One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line.' },
       code: { type: 'string', description: 'One or more complete Coq sentences to try. May leave goals open.' },
+      alternatives: { type: 'array', items: { type: 'string' },
+        description: `Try 2 to ${resolved.maxAlternatives} independent snippets in order instead of code. Each entry must be a complete candidate. The whole batch shares one trial deadline.` },
+      stop: { type: 'string', enum: ['no-goals', 'accepted'],
+        description: 'With alternatives only. Default no-goals requires an open proof with no active, unfocused, shelved or given-up goals. Omit Qed from these snippets. Use accepted to stop when Rocq accepts all sentences, including candidates ending in Qed or leaving goals open.' },
       steps: { type: 'object', additionalProperties: false, description: `Optional inclusive candidate-sentence interval to trace, at most ${resolved.maxTraceSteps} sentences; omit for final state only.`,
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
       goal: { type: 'integer', description: 'One-based remaining goal to display without steps; omit for all goals. Goals are deduplicated across focus groups.' },
@@ -292,11 +335,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     // The native deadline and process cleanup settle before the outer tool guard.
     ...trialGuardMs <= maxTimerMs ? { timeoutMs: trialGuardMs } : {},
     async execute(args, exec) {
-      const sourceArgs = [args.file, args.line, args.column, args.code].some(value => value !== undefined)
+      const sourceArgs = [args.file, args.line, args.column, args.code, args.alternatives].some(value => value !== undefined)
       const edits = args.append !== undefined || args.replace !== undefined
       if ((args.result !== undefined && (sourceArgs || edits || args.base !== undefined))
-        || (args.base !== undefined && sourceArgs) || (edits && args.base === undefined)) {
+        || (args.base !== undefined && sourceArgs) || (edits && args.base === undefined)
+        || (args.stop !== undefined && args.alternatives === undefined)
+        || (args.alternatives !== undefined && args.code !== undefined)) {
         throw new RocqProcessError('CANDIDATE_EDIT', 'Use fresh source arguments, a base with one edit, or a result with view selectors alone.')
+      }
+      if (args.alternatives !== undefined) {
+        if (args.alternatives.length < 2 || args.alternatives.length > resolved.maxAlternatives
+          || args.alternatives.some(code => !code.trim())) {
+          throw new RocqProcessError('CANDIDATE_EDIT', `Supply 2 to ${resolved.maxAlternatives} nonempty alternatives.`)
+        }
+        if (Buffer.byteLength(JSON.stringify(args.alternatives)) > spec.maxStdoutBytes) {
+          throw new RocqProcessError('INPUT_LIMIT', 'The alternatives exceed maxStdoutBytes. Submit fewer or shorter candidates.')
+        }
       }
       const steps = resolveRange(args.steps, 'steps')
       const goals = resolveRange(args.goals, 'goals')
@@ -323,15 +377,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           if (source.file !== candidate.file) throw new RocqProcessError('SOURCE_CHANGED', 'The trial source path now resolves to a different file. Start a new trial.')
           return runTrial({ ...source, code, view, expectedSourceVersion: response.sourceVersion }, agent, signal)
         }
-        if (args.file === undefined || args.line === undefined || args.column === undefined || args.code === undefined) {
-          throw new RocqProcessError('CANDIDATE_EDIT', 'Supply file, line, column and code for a fresh trial.')
+        const candidate = args.alternatives ?? args.code
+        if (args.file === undefined || args.line === undefined || args.column === undefined || candidate === undefined) {
+          throw new RocqProcessError('CANDIDATE_EDIT', 'Supply file, line, column and code or alternatives for a fresh trial.')
         }
         const source = await resolveSource(resolveRequest({ file: args.file, line: args.line, column: args.column }), agent, signal)
-        return runTrial({ ...source, code: args.code, view }, agent, signal)
+        if (typeof candidate !== 'string') return runAlternatives(source, candidate, args.stop ?? 'no-goals', view, agent, signal)
+        return runTrial({ ...source, code: candidate, view }, agent, signal)
       })
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_try', kind: args.result === undefined ? 'execute' : 'read',
-      rawInput: args.code ?? args.append ?? args.replace?.new_string ?? args.base ?? args.result,
+      rawInput: args.code ?? args.alternatives?.join('\n---\n') ?? args.append ?? args.replace?.new_string ?? args.base ?? args.result,
       locations: args.file === undefined ? [] : [{ path: args.file, ...args.line === undefined ? {} : { line: args.line } }] }),
   }))
   ctx.tools.register(defineTool({

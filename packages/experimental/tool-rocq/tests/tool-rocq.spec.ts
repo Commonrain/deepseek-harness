@@ -287,6 +287,49 @@ describe('rocq_inspect through real Loader composition', () => {
 
 
 describe('rocq_try through real Loader composition', () => {
+  it('rejects invalid batches before starting Rocq', async () => {
+    const { trial, argsFile } = await mount({ maxAlternatives: 2, maxStdoutBytes: 4096 })
+    const source = { file: 'Subject.v', line: 3, column: 5 }
+    for (const args of [
+      { ...source, alternatives: ['idtac.'] },
+      { ...source, alternatives: ['idtac.', ' ', 'idtac.'] },
+      { ...source, alternatives: ['idtac.', ' '] },
+      { ...source, code: 'idtac.', alternatives: ['idtac.', 'auto.'] },
+      { ...source, code: 'idtac.', stop: 'accepted' },
+      { result: 'previous', alternatives: ['idtac.', 'auto.'] },
+      { base: 'previous', append: 'idtac.', alternatives: ['idtac.', 'auto.'] },
+    ]) {
+      expect((await trial(args)).error?.info).toMatchObject({ code: 'ROCQ_CANDIDATE_EDIT' })
+    }
+    expect((await trial({ ...source, alternatives: ['idtac.', 'é'.repeat(2048)] })).error?.info)
+      .toMatchObject({ code: 'ROCQ_INPUT_LIMIT' })
+    await expect(readFile(argsFile)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it.runIf(process.env.ROCQ_NATIVE_BINARY).each([false, true])('isolates alternatives and applies only the matching candidate (cache: %s)', async (cacheEnabled) => {
+    const { trial, apply, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [], cacheEnabled,
+      maxReportChars: 512, resultMaxEntries: 1, ...process.env.ROCQ_OPAM_SWITCH ? { opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+    const path = join(directory, 'Subject.v')
+    const before = await readFile(path, 'utf8')
+    const source = { file: 'Subject.v', line: 3, column: 5 }
+    const noMatch = await trial({ ...source, alternatives: ['Abort.', 'intros P HP. shelve.'] })
+    expect(noMatch.isError, JSON.stringify(noMatch.content)).toBe(false)
+    expect(noMatch.value).toContain('No match (2 tried, 0 rejected). Last alternative:')
+    const result = await trial({ ...source, alternatives: ['intros P HP. exact 0.', 'intros P HP.',
+      'intros P HP. assumption.', 'intros P HP. exact HP.'] })
+    expect(result.isError).toBe(false)
+    expect(result.value).toContain('Alternative 3 matched (3/4 tried, 1 rejected).')
+    if (typeof result.value !== 'string') throw new Error('Expected a text trial report.')
+    expect(Array.from(result.value).length).toBeLessThanOrEqual(512)
+    const reference = trialReference(result.value)
+    expect((await trial({ result: reference })).value).toContain('Frozen trial result; candidate was not re-executed.')
+    expect(await readFile(path, 'utf8')).toBe(before)
+    expect((await apply({ candidate: reference, end: { line: 4, column: 12 } })).isError).toBe(false)
+    expect(await readFile(path, 'utf8')).toBe(before.replace('intros P HP.\n  exact HP.', 'intros P HP. assumption.'))
+    const qed = await trial({ ...source, stop: 'accepted', alternatives: ['intros P HP. exact HP. Qed.', 'Abort.'] })
+    expect(qed.value).toContain('Alternative 1 matched (1/2 tried, 0 rejected).')
+  })
+
   it('sends a candidate through stdin and shows state changes without source edits', async () => {
     const fixture = fileURLToPath(new URL('./fixtures/trial-success.json', import.meta.url))
     const { ctx, trial, directory, argsFile } = await mount({}, fixture)

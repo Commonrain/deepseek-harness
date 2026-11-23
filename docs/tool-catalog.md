@@ -2698,7 +2698,7 @@ Source: [`packages/experimental/tool-rocq/src/index.ts`](../packages/experimenta
 
 ### `rocq_try`
 
-Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project. Before costly automation or witness construction, compare logical alternatives and available hypotheses or lemmas.
+Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and either code or ordered alternatives. Batch alternatives you can propose before seeing feedback, such as different lemma applications. Each starts at the same source position with fresh proof state. The batch stops at the first match and reports that trial, or reports the last trial if none matches. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project.
 
 ```json
 {
@@ -2765,6 +2765,21 @@ Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, col
     "code": {
       "type": "string",
       "description": "One or more complete Coq sentences to try. May leave goals open."
+    },
+    "alternatives": {
+      "type": "array",
+      "description": "Try 2 to 4 independent snippets in order instead of code. Each entry must be a complete candidate. The whole batch shares one trial deadline.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stop": {
+      "type": "string",
+      "description": "With alternatives only. Default no-goals requires an open proof with no active, unfocused, shelved or given-up goals. Omit Qed from these snippets. Use accepted to stop when Rocq accepts all sentences, including candidates ending in Qed or leaving goals open.",
+      "enum": [
+        "no-goals",
+        "accepted"
+      ]
     },
     "steps": {
       "type": "object",

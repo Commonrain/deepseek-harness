@@ -4400,6 +4400,8 @@ export interface Config {
   maxReportChars?: number
   /** Maximum candidate sentences shown in a requested trace interval (default 5). */
   maxTraceSteps?: number
+  /** Maximum ordered alternatives in one rocq_try call (default 4). */
+  maxAlternatives?: number
   /** Reuse read-only prefixes for rocq_try (default true). */
   cacheEnabled?: boolean
   /** Maximum retained prefix processes (default 2). */
