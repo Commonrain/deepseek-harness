@@ -33,7 +33,9 @@ if (process.argv.includes('--fixture-hang')) {
     }
     const multiple = flag('--file')?.endsWith('Multi.v')
     const failed = code.includes('exact 0.')
-    const result = JSON.parse(readFileSync(multiple ? './trial-multi.json' : failed ? './trial-failure.json' : './trial-success.json', 'utf8'))
+    const proved = code.endsWith('\nQed.')
+    const result = JSON.parse(readFileSync(multiple ? './trial-multi.json' : failed ? './trial-failure.json'
+      : proved ? './trial-proved.json' : './trial-success.json', 'utf8'))
     if (code.includes('assumption.')) result.changes[1].sentence.text = 'assumption.'
     result.cache = count++ === 0 ? 'miss' : 'hit'
     process.stdout.write(JSON.stringify({ exitCode: failed ? 3 : 0, result }) + '\n')

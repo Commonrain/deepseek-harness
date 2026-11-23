@@ -9,6 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-subprocess'
+import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { RocqResults } from './results.ts'
 import { applyCandidate, reviseCandidate } from './candidate.ts'
@@ -70,6 +71,8 @@ export interface Config {
   maxStderrBytes?: number
   /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
   compileFeedback?: boolean
+  /** Record verified saved proofs for history compaction (default false). */
+  proofProgress?: boolean
   /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
   /** Maximum source files considered by a project declaration lookup (default 512). */
@@ -88,6 +91,7 @@ export const Config: z<Config> = z.object({
   cacheEnabled: z.boolean().default(true), cacheMaxEntries: z.number().default(2), cacheIdleMs: z.number().default(300_000),
   resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxAlternatives: z.number().min(2).default(4), maxStderrBytes: z.number().default(64_000),
+  proofProgress: z.boolean().default(false),
   compileFeedback: z.boolean().default(false), compileFeedbackTimeoutMs: z.number().default(3_000),
   lookupMaxFiles: z.number().default(512), lookupMaxFileBytes: z.number().default(2_000_000), lookupMaxResults: z.number().default(12),
 })
@@ -171,6 +175,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
   if (resolved.compileFeedback) registerCompileFeedback(ctx,
     { ...spec, timeoutMs: Math.min(spec.timeoutMs, resolved.compileFeedbackTimeoutMs) }, lifetime.signal, active)
+  if (resolved.proofProgress) {
+    const prompt = ctx.get('systemPrompt')
+    if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')
+    prompt.section({
+      name: 'tool:rocq-proof-progress', order: prompt.getSectionOrder('TOOL_BASH'),
+      text: ({ scope, toolSet }) => ctx.tools.get('rocq_apply', scope, toolSet) === undefined ? ''
+        : 'In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. '
+          + 'Omit superseded trials and diagnostics specific to those proofs. Keep reusable lemmas and tactics, '
+          + 'unresolved goals and recent failures. Recheck the proof if its source or dependencies change.',
+    })
+  }
   const sandbox = ctx.get('sandboxPolicy')
   if (ctx.fs.sandboxMode !== undefined && !sandbox) throw new Error('tool-rocq: the mounted filesystem requires sandboxPolicy for candidate edits')
   const withAgent = async (exec: ToolRunContext, run: (agent: CallingAgent, signal: AbortSignal) => Promise<string>): Promise<string> => {
@@ -424,7 +439,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
         const outcome = await ctx.fs.writeText(target, next, { kind: 'replaceIfVersion', version: info.version }, signal, policy)
         ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, exec)
-        return `Applied the retained candidate to ${target.displayPath}. Compile the saved project to verify the complete proof.`
+        const report = `Applied the retained candidate to ${target.displayPath}. Compile the saved project to verify the complete proof.`
+        const proof = response.closedProof
+        if (!resolved.proofProgress || proof === undefined) return report
+        const version = createHash('md5').update(next).digest('hex')
+        return `${report}\nSaved proof progress: Rocq accepted the close of ${proof} in the rechecked candidate saved to ${target.displayPath} (source version md5:${version}).`
       })
     },
     presentCall: args => ({ card: 'generic', title: 'rocq_apply', kind: 'execute', rawInput: args.candidate, locations: [] }),

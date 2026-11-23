@@ -11,6 +11,7 @@
         # Keep the diagnostic source outside the configured project root.
         projectRoot: !!js process.env.DSH_HOME
         compileFeedback: true
+        proofProgress: true
         binaryArgs: ['./response.mjs', '--fixture-response', './response.json', '--fixture-failure', './failure.json']
 
 - insert:

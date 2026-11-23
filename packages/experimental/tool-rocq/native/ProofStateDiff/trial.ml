@@ -22,6 +22,7 @@ let run ?checkpoint ?at_prefix ?progress (options : Inspect.options) code =
   let state = ref (Interpreter.initialize source injections) in
   let previous = ref (Protocol.PpProofState.get_proof !state) in
   let failure = ref None and records = ref [] and count = ref 0 in
+  let closed_proof = ref None in
   let reusable = ref true in
   let messages = ref [] in
   let feeder = Dm.Log.feedback_add_feeder_on_Message (fun _route _span _doc level _loc _qf message ->
@@ -61,10 +62,16 @@ let run ?checkpoint ?at_prefix ?progress (options : Inspect.options) code =
        | _ -> ());
       messages := [];
       report_sentence phase "started" input index first last None;
+      let closing =
+        match phase, ast.CAst.v.control, ast.CAst.v.expr, !state.Vernacstate.interp.lemmas with
+        | "candidate", [], Vernacexpr.VernacSynPure (Vernacexpr.VernacEndProof (Vernacexpr.Proved (_, None))), Some stack ->
+            Some (Vernacstate.LemmaStack.with_top stack ~f:Declare.Proof.get_name |> Names.Id.to_string)
+        | _ -> None in
       match capture (fun () -> Interpreter.execute !state ast) with
       | Ok after ->
           state := after;
           let snapshot = Protocol.PpProofState.get_proof after in
+          closed_proof := (if snapshot = None then closing else None);
           if phase = "candidate" then records := `Assoc [
             "sentence", sentence input index first last; "status", `String "ok";
             "delta", Diff.between !previous snapshot; "diagnostics", `List (List.rev !messages)] :: !records;
@@ -158,7 +165,9 @@ let run ?checkpoint ?at_prefix ?progress (options : Inspect.options) code =
                            "candidateSeconds", `Float (finished -. prefix_done);
                            "totalSeconds", `Float (finished -. started)]] in
       match !failure with
-      | None -> `Assoc fields, 0
+      | None ->
+          let proof = match !closed_proof with None -> [] | Some name -> ["closedProof", `String name] in
+          `Assoc (fields @ proof), 0
       | Some {phase; code; message; details} ->
           `Assoc (fields @ ["error", `Assoc ["code", `String code; "phase", `String phase;
             "message", `String message; "details", details]]), 3 in

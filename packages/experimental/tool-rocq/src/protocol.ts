@@ -105,7 +105,7 @@ const trialCommon = z.object({ schemaVersion: z.literal(1), operation: z.literal
     totalSeconds: z.number().nonnegative() }),
 })
 const trial = z.discriminatedUnion('status', [
-  trialCommon.extend({ status: z.literal('ok'), state }),
+  trialCommon.extend({ status: z.literal('ok'), state, closedProof: z.string().min(1).optional() }),
   trialCommon.extend({ status: z.literal('error'), state: z.null(), error: z.object({
     code: z.string(), phase: z.enum(['prefix', 'candidate']), message: z.string(),
     details: z.object({ sentence: sentence.optional(), diagnostics: z.array(diagnostic).optional(),

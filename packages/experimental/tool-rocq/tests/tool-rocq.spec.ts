@@ -287,6 +287,30 @@ describe('rocq_inspect through real Loader composition', () => {
 
 
 describe('rocq_try through real Loader composition', () => {
+  it.runIf(process.env.ROCQ_NATIVE_BINARY)('records a proof close only after the rechecked candidate is saved', async () => {
+    const { trial, apply, directory } = await mount({ binary: process.env.ROCQ_NATIVE_BINARY!, binaryArgs: [], proofProgress: true,
+      ...process.env.ROCQ_OPAM_SWITCH ? { cacheEnabled: true, opamSwitch: process.env.ROCQ_OPAM_SWITCH } : {} })
+    const path = join(directory, 'Subject.v')
+    const before = await readFile(path, 'utf8')
+    const target = { file: 'Subject.v', line: 3, column: 5 }
+    const partial = await trial({ ...target, code: 'intros P HP.' })
+    const aborted = await trial({ ...target, code: 'Abort.' })
+    const proved = await trial({ ...target, code: 'intros P HP. assumption.\nQed.' })
+    for (const report of [partial, aborted, proved]) {
+      expect(report.isError).toBe(false)
+      expect(report.value).not.toContain('Saved proof progress')
+    }
+    const end = { line: 5, column: 5 }
+    const abortedSave = await apply({ candidate: trialReference(aborted.value), end })
+    expect(abortedSave.isError).toBe(false)
+    expect(abortedSave.value).not.toContain('Saved proof progress')
+    await writeFile(path, before)
+    const saved = await apply({ candidate: trialReference(proved.value), end })
+    expect(saved.isError).toBe(false)
+    expect(saved.value).toMatch(/Saved proof progress: Rocq accepted the close of identity .*source version md5:[a-f0-9]{32}/u)
+    expect(await readFile(path, 'utf8')).toBe(before.replace('intros P HP.\n  exact HP.', 'intros P HP. assumption.'))
+  })
+
   it('rejects invalid batches before starting Rocq', async () => {
     const { trial, argsFile } = await mount({ maxAlternatives: 2, maxStdoutBytes: 4096 })
     const source = { file: 'Subject.v', line: 3, column: 5 }

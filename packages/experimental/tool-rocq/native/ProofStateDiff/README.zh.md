@@ -144,7 +144,7 @@ CLI 测试从前缀 delta 重建最终状态、比较工具本地的预期输出
 printf 'intros P HP. exact HP.\n' | opam exec --switch=coqstoq -- packages/experimental/tool-rocq/native/_build/coqstoq/default/ProofStateDiff/proof_state_diff.exe --file packages/experimental/tool-rocq/native/ProofStateDiff/tests/fixtures/Identity.v --line 3 --column 5 --try-stdin
 ```
 
-试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。`anchor` 为语句范围或行尾插入的空范围。在文件末尾追加或前缀失败导致无法定位目标时为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。
+试验响应包含 `operation: "try"`、原始 `sourceVersion` 和 `anchor`、虚拟 `candidateStart`、`initialState`、候选 `changes`、`state`、`lastSuccessfulState`，以及以秒计的 `timing`（`prefixSeconds`、`candidateSeconds`、`totalSeconds`）。`anchor` 为语句范围或行尾插入的空范围。在文件末尾追加或前缀失败导致无法定位目标时为 null。EOF 诊断范围限制在虚拟源码之内。错误的 `phase` 区分 `prefix` 与 `candidate`；前缀失败时不会执行候选。候选错误保留最后有效状态，退出码为 3；成功退出码为 0，即使仍有目标。初始化/超时失败使用原有的通用错误响应，不提供受信任状态。活动目标列表为空不代表证明已闭合；需检查全部目标分组并编译最终源码。 如果候选的最后一条语句以 `Qed` 或 `Defined` 成功关闭已命名的证明，成功响应会在 `closedProof` 中附上证明名称。
 
 ## 查询声明
 
