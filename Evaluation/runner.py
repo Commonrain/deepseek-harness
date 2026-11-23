@@ -21,6 +21,7 @@ from telemetry import summarize
 from logs import export_transcript
 
 LOOKUP_ARMS = ("lookup-off", "lookup-on")
+PROOF_PROGRESS_ARMS = ("progress-off", "progress-on")
 
 
 class EvaluationCancelled(RuntimeError):
@@ -264,6 +265,9 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     if variant in LOOKUP_ARMS:
         profile = "tools"
         config = {**config, "lookup_trial_enabled": variant == "lookup-on"}
+    if variant in PROOF_PROGRESS_ARMS:
+        profile = "tools"
+        config = {**config, "proof_progress_enabled": variant == "progress-on"}
     if variant in config.get("alternatives_limits", {}):
         profile = "tools"
         config = {**config, "alternatives_limit": config["alternatives_limits"][variant]}
@@ -283,12 +287,12 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
 
 
 def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt_errors: bool = True,
-        lookup_ab: bool = False, same_runtime: bool = False) -> Path:
+        lookup_ab: bool = False, proof_progress_ab: bool = False, same_runtime: bool = False) -> Path:
     """Prepare each case once, then bound independent attempts and serialize incremental reports.
 
     Ctrl+C or a supplied stop event stops admission and waits for active Docker cleanup.
     Unstarted attempts have no result record; cancelled started attempts remain in summaries.
-    The lookup comparison shares prepared inputs and the enhanced runtime across both arms.
+    Feature comparisons share prepared inputs and the enhanced runtime across arms.
     With same_runtime, both native and tools use the checkout's DSH CLI and profile home.
     """
     if os.getuid() == 0:
@@ -296,8 +300,12 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     if lookup_ab and (probe or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
         raise ValueError("The lookup A/B requires PV-bench with the enhanced profile")
     alternatives_arms = tuple(config.get("alternatives_limits", {}))
-    if alternatives_arms and (lookup_ab or probe or not same_runtime or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
+    if alternatives_arms and (lookup_ab or proof_progress_ab or probe or not same_runtime
+                              or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
         raise ValueError("The alternatives comparison requires PV-bench with one shared enhanced runtime")
+    if proof_progress_ab and (lookup_ab or probe or not same_runtime
+                              or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
+        raise ValueError("The proof progress comparison requires PV-bench with one shared enhanced runtime")
     if not probe and not os.environ.get("DEEPSEEK_API_KEY"):
         raise ValueError("Export DEEPSEEK_API_KEY before starting evaluation")
     stop = Event() if stop is None else stop
@@ -310,7 +318,7 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     write_json(root / "image.json", image)
     runtime = {**config, "image": image, "same_runtime": same_runtime}
     versions = json.loads(image_file(runtime, "versions.json"))
-    paired_arms = LOOKUP_ARMS if lookup_ab else alternatives_arms
+    paired_arms = LOOKUP_ARMS if lookup_ab else PROOF_PROGRESS_ARMS if proof_progress_ab else alternatives_arms
     versions["attempt_versions"] = {variant: versions["tools" if same_runtime or paired_arms else variant]
                                    for variant in (paired_arms or config["variants"])}
     write_json(root / "versions.json", versions)

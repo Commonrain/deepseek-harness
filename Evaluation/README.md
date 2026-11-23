@@ -89,6 +89,8 @@ Run the [lookup comparison](test_pvbench_lookup.py) from the repository root wit
 
 The first run builds the dedicated image if needed. Use `--build` to refresh it after source changes, or `--build-only` to build and audit without model calls. Results under `Evaluation/runs/pvbench/lookup-ab/` include `comparison.csv` with per-attempt API usage, agent time, grading, and query call counts, plus `lookup-comparison.json` with pass counts and paired geometric means for pairs that passed in both arms and have complete usage. Flash costs use the off-peak rates of ¥0.02 per million cache-hit input tokens, ¥1 per million cache-miss input tokens, and ¥4 per million output tokens. Shell query counts are inferred from command text.
 
+Run [the proof progress comparison](run_rocq_proof_progress_ab.sh) with `--run` to compare `proofProgress` off and on with the same pinned image, source inputs, independent grader, and compaction settings. The default selects six cases and repeats each arm twice. Both arms use earlier compaction pressure by default. Pass `--normal-pressure` to use the profile threshold. The report under `Evaluation/runs/pvbench/proof-progress-ab/` includes API usage, agent time, pass counts, and counts of saved proof records included in summary inputs. Use `--build-only` for the keyless image audit.
+
 <a id="configuration"></a>
 ## Configuration
 

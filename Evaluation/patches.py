@@ -64,6 +64,7 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
         {"id": "tool-rocq", "name": "/opt/project/packages/experimental/tool-rocq/lib/index.js",
          "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args),
                     **({"maxAlternatives": alternatives_limit} if alternatives_limit > 1 and "alternatives_limit" in config else {}),
+                    **({"proofProgress": config["proof_progress_enabled"]} if "proof_progress_enabled" in config else {}),
                     **({"compileFeedback": True} if config["rocq_compile_feedback"] else {})}},
     ]})
     if "lookup_trial_enabled" in config:

@@ -89,6 +89,8 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 
 首次运行时按需构建专用镜像。源码更新后可以加 `--build` 刷新镜像，或用 `--build-only` 构建并审查镜像而不调用模型。结果在 `Evaluation/runs/pvbench/lookup-ab/` 下。`comparison.csv` 记录每次尝试的 API 用量、agent 耗时、评分和查询调用数。`lookup-comparison.json` 记录通过数，以及两组均通过且用量完整的配对几何平均。Flash 费用按空闲时段费率计算，缓存命中输入 ¥0.02/百万 token、未命中输入 ¥1/百万 token、输出 ¥4/百万 token。Shell 查询次数根据命令文本估算。
 
+运行[证明进展对照](run_rocq_proof_progress_ab.sh)并传入 `--run`，比较关闭和开启 `proofProgress`。两组共用固定镜像、源码输入、独立评分和压缩设置。默认选择六题，每题每组重复两次。默认两组都使用较低的压缩阈值，可传 `--normal-pressure` 改用 profile 的阈值。`Evaluation/runs/pvbench/proof-progress-ab/` 下的报告包含 API 用量、agent 耗时、通过数和进入摘要输入的已保存证明记录数。用 `--build-only` 执行无密钥镜像审核。
+
 <a id="configuration"></a>
 ## 配置
 

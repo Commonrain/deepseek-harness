@@ -18,6 +18,7 @@ from test_compile_feedback import first_request
 
 DEFAULT_CASES = ("Data_structures/binary_indexed_tree", "Algorithms/matrix_chain_multiplication")
 TOKEN_FIELDS = ("cache_hit_read_tokens", "cache_miss_read_tokens", "write_tokens", "cache_creation_input_tokens")
+PROOF_PROGRESS_MARKER = "Saved proof progress: Rocq accepted the close of "
 
 
 def compact_events(attempt: Path) -> Counter:
@@ -29,19 +30,41 @@ def compact_events(attempt: Path) -> Counter:
             log = path.read_text()
         else:
             continue
+        apply_calls = set()
+        progress = set()
+        summarized = set()
         for line in log.splitlines():
             event = json.loads(line)
-            if event["type"] in ("compaction/prune", "compaction/start", "compaction/summary"):
-                counts[event["type"]] += 1
-            if event["type"] == "compaction/end" and event["data"].get("error") is not None:
+            kind = event["type"]
+            data = event.get("data", {})
+            if kind in ("compaction/prune", "compaction/start", "compaction/summary"):
+                counts[kind] += 1
+            if kind == "compaction/end" and data.get("error") is not None:
                 counts["compaction/errors"] += 1
+            if kind == "tool/call" and data["name"] == "rocq_apply":
+                apply_calls.add(data["callId"])
+            if kind == "tool/result":
+                message = data["message"]
+                if message.get("toolCallId") in apply_calls and not message.get("isError") and any(
+                    block["type"] == "text" and any(line.startswith(PROOF_PROGRESS_MARKER) for line in block["text"].splitlines())
+                    for block in message["content"]
+                ):
+                    progress.add(event["seq"])
+            if kind == "compaction/summary":
+                included = progress.intersection(data["shadowedSeqs"])
+                summarized.update(included)
+                counts["summaries_with_progress"] += bool(included)
+        counts["saved_proofs"] += len(progress)
+        counts["saved_proofs_in_summaries"] += len(summarized)
     return counts
 
 
-def read_arm(root: Path, arm: str, flash: bool) -> dict:
+def read_arm(root: Path, arm: str, flash: bool, *, variant: str | None = None) -> dict:
     attempts = {}
     with (root / "attempts.csv").open() as handle:
         for row in csv.DictReader(handle):
+            if variant is not None and row["variant"] != variant:
+                continue
             path = Path(row["attempt"])
             result = json.loads((path / "result.json").read_text())
             usage = result["usage"]
@@ -58,6 +81,7 @@ def read_arm(root: Path, arm: str, flash: bool) -> dict:
                 "reported_tokens": sum(tokens[key] for key in TOKEN_FIELDS), "reported_flash_idle_cny": cost,
                 "compaction_starts": events["compaction/start"], "compaction_summaries": events["compaction/summary"],
                 "compaction_prunes": events["compaction/prune"], "compaction_errors": events["compaction/errors"],
+                **{key: events[key] for key in ("saved_proofs", "saved_proofs_in_summaries", "summaries_with_progress")},
                 "attempt": str(path),
             }
     return attempts
