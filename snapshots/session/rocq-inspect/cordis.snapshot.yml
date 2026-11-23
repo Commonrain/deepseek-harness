@@ -8,6 +8,8 @@
       config:
         binary: !!js process.execPath
         cwd: !!js process.cwd()
+        # Keep the diagnostic source outside the configured project root.
+        projectRoot: !!js process.env.DSH_HOME
         compileFeedback: true
         binaryArgs: ['./response.mjs', '--fixture-response', './response.json', '--fixture-failure', './failure.json']
 

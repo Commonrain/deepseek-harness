@@ -38,9 +38,7 @@ async function inspectError(ctx: Context, spec: RocqProcessSpec, cwd: string, er
   const { file, line, byteColumn } = error
   if (!Number.isSafeInteger(line) || line < 1 || byteColumn === undefined
     || !Number.isSafeInteger(byteColumn) || byteColumn < 0) return undefined
-  const directory = await ctx.fs.resolve(spec.projectRoot ?? cwd, { signal })
   const target = await ctx.fs.resolve(file, { cwd, signal })
-  if (!ctx.fs.contains(directory, target)) return undefined
   const info = await ctx.fs.stat(target, signal)
   if (info?.type !== 'file') return undefined
   const key = createHash('sha256').update(JSON.stringify([target.targetKey, info.version, error.text])).digest('hex')
