@@ -71,6 +71,41 @@ async function mount(overrides: Partial<ToolRocq.Config> = {}, fixture = respons
 }
 
 describe('Bash compilation feedback', () => {
+  it.each(['unchanged', 'edited', 'failed', 'stale artifact', 'truncated', 'partial', 'compound'] as const)(
+    'records progress from the native timing trace only for a verified full compile (%s)', async (kind) => {
+      const { ctx, directory, agent } = await mount({ proofProgress: true })
+      const path = join(directory, 'Subject.v')
+      const source = 'Lemma checked : True.\nProof. exact I. Qed.\nLemma pending : True.\nProof. Fail Qed. Abort.\n'
+      await writeFile(path, source)
+      const artifact = join(directory, 'Subject.vo')
+      if (kind === 'stale artifact') await writeFile(artifact, 'previous compilation')
+      const timing = [...source.matchAll(/[^.\n]+\./gu)].map(({ 0: statement, index }) =>
+        `Chars ${index} - ${index + statement.length} [${statement.trim().replace(/ /gu, '~')}] 0. secs (0.u,0.s)`)
+      const stdout = timing.join('\n')
+      ctx.effect(() => ctx.tools.register({ name: 'bash', description: 'Run the compiler fixture.',
+        parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
+        output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: stdout }] },
+        async execute() {
+          if (kind !== 'stale artifact') await writeFile(artifact, 'compiled')
+          if (kind === 'edited') await writeFile(path, source + '\n(* changed during build *)\n')
+          return { kind: 'foreground', cwd: directory, exitCode: kind === 'failed' ? 1 : 0, timedOut: false, aborted: false,
+            signal: null, stdout: { text: stdout, truncated: kind === 'truncated' }, stderr: { text: '', truncated: false } }
+        },
+      }))
+      const command = kind === 'partial' ? 'coqc -time -vos Subject.v'
+        : kind === 'compound' ? 'coqc -time Subject.v || true' : 'coqc -q -time Subject.v'
+      const result = await executeToolFixture(ctx, { name: 'bash', callId: ToolCallId('native-progress'), arguments: { command },
+        signal: new AbortController().signal, agent })
+      const progress = result.content.find(block => block.type === 'text' && block.text.startsWith('Saved proof progress:'))
+      if (kind === 'unchanged') {
+        expect(progress?.type === 'text' && progress.text).toContain('close of checked (line 1)')
+        expect(progress?.type === 'text' && progress.text).not.toContain('pending')
+      } else {
+        expect(progress).toBeUndefined()
+      }
+    },
+  )
+
   it.each([true, false])('only hides warning text after preserving the original result (storage available: %s)', async (available) => {
     const { ctx, directory, agent } = await mount({ compileFeedback: true })
     const warning = 'File "./Subject.v", line 1, characters 0-10:\nWarning: Deprecated import. [deprecated]'

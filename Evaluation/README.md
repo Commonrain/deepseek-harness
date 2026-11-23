@@ -35,7 +35,7 @@ python3 Evaluation/run.py run --config Evaluation/config.local.json --ids 1 2 3 
 
 The build copies the selected opam prefix, builds DSH with `build:artifacts` followed by `build:check`, compiles ProofStateDiff in that same toolchain, and installs the pinned npm baseline. Build and profile initialization may use the internet; task execution cannot install dependencies from the network. The baseline preinstallation is equivalent to selecting the exact package in `npx --package=@deepseek-ai/dsh@0.2.1-rc.5 dsh headless`; evaluation launches its installed CLI without runtime downloads.
 
-To reuse installed dependencies from another checkout with an identical lockfile, add `--dependencies-from /path/to/checkout` to `build`. The image still rebuilds the current checkout's source. `prepare --ids 1` exercises only the supplied copy script and prints the retained `/tmp` task location. `probe` makes no inference requests and tests the actual agent UID, filesystem mounts, capabilities, DNS, direct egress, and relay endpoint restrictions.
+To reuse installed dependencies from another checkout with an identical lockfile, add `--dependencies-from /path/to/checkout` to `build`. The image still rebuilds the current checkout's source. Docker can reuse the Debian dependency layer across source commits when the base image and build cache are available. `prepare --ids 1` exercises only the supplied copy script and prints the retained `/tmp` task location. `probe` makes no inference requests and tests the actual agent UID, filesystem mounts, capabilities, DNS, direct egress, and relay endpoint restrictions.
 
 <a id="pv-bench-t3"></a>
 ## PV-bench T3

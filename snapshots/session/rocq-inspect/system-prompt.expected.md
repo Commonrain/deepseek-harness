@@ -9,7 +9,7 @@ Check the [exit code: N] marker on every bash result; investigate failures befor
 
 Recognized Coq/Rocq builds may return a short status and compiler errors. Read the original log when the result provides a reference. A failure may include proof context from before the failing sentence. OK reports exit code 0. The command defines what was verified.
 
-In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. Omit superseded trials and diagnostics specific to those proofs. Keep reusable lemmas and tactics, unresolved goals and recent failures. Recheck the proof if its source or dependencies change.
+Use -time on direct full Coq/Rocq file builds to record saved proof progress. In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. Omit superseded trials and diagnostics specific to those proofs. Keep reusable lemmas and tactics, unresolved goals and recent failures. Recheck the proof if its source or dependencies change.
 
 Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Use offset and limit to read a line range or continue a large file.
 

@@ -1,2 +1,21 @@
 #!/bin/sh
-exit 0
+set -eu
+test "$1" = -time
+test "$2" = Subject.v
+printf "%s\n" "compiled fixture" > Subject.vo
+cat <<'TIMING'
+Chars 0 - 41 [Lemma~identity~:~forall~P~:~Pr...] 0. secs (0.u,0.s)
+Chars 42 - 48 [Proof.] 0. secs (0.u,0.s)
+Chars 51 - 63 [(intros~P~HP).] 0. secs (0.u,0.s)
+Chars 64 - 75 [assumption.] 0. secs (0.u,0.s)
+Chars 76 - 80 [Qed.] 0. secs (0.u,0.s)
+Chars 82 - 134 [Lemma~split_example~(P~Q~:~Pro...] 0. secs (0.u,0.s)
+Chars 135 - 141 [Proof.] 0. secs (0.u,0.s)
+Chars 144 - 159 [(intros~[HP~HQ]).] 0. secs (0.u,0.s)
+Chars 162 - 168 [split.] 0. secs (0.u,0.s)
+Chars 171 - 172 [-] 0. secs (0.u,0.s)
+Chars 173 - 182 [exact~HQ.] 0. secs (0.u,0.s)
+Chars 185 - 186 [-] 0. secs (0.u,0.s)
+Chars 187 - 196 [exact~HP.] 0. secs (0.u,0.s)
+Chars 197 - 201 [Qed.] 0. secs (0.u,0.s)
+TIMING

@@ -30,8 +30,8 @@ def compact_events(attempt: Path) -> Counter:
             log = path.read_text()
         else:
             continue
-        apply_calls = set()
-        progress = set()
+        progress_calls = {}
+        progress = {}
         summarized = set()
         for line in log.splitlines():
             event = json.loads(line)
@@ -41,21 +41,23 @@ def compact_events(attempt: Path) -> Counter:
                 counts[kind] += 1
             if kind == "compaction/end" and data.get("error") is not None:
                 counts["compaction/errors"] += 1
-            if kind == "tool/call" and data["name"] == "rocq_apply":
-                apply_calls.add(data["callId"])
+            if kind == "tool/call" and data["name"] in ("rocq_apply", "bash"):
+                progress_calls[data["callId"]] = data["name"]
             if kind == "tool/result":
                 message = data["message"]
-                if message.get("toolCallId") in apply_calls and not message.get("isError") and any(
+                if message.get("toolCallId") in progress_calls and not message.get("isError") and any(
                     block["type"] == "text" and any(line.startswith(PROOF_PROGRESS_MARKER) for line in block["text"].splitlines())
                     for block in message["content"]
                 ):
-                    progress.add(event["seq"])
+                    progress[event["seq"]] = progress_calls[message["toolCallId"]]
             if kind == "compaction/summary":
-                included = progress.intersection(data["shadowedSeqs"])
+                included = progress.keys() & set(data["shadowedSeqs"])
                 summarized.update(included)
                 counts["summaries_with_progress"] += bool(included)
         counts["saved_proofs"] += len(progress)
         counts["saved_proofs_in_summaries"] += len(summarized)
+        counts["compiler_saved_proofs"] += sum(tool == "bash" for tool in progress.values())
+        counts["compiler_saved_proofs_in_summaries"] += sum(progress[seq] == "bash" for seq in summarized)
     return counts
 
 
@@ -81,7 +83,10 @@ def read_arm(root: Path, arm: str, flash: bool, *, variant: str | None = None) -
                 "reported_tokens": sum(tokens[key] for key in TOKEN_FIELDS), "reported_flash_idle_cny": cost,
                 "compaction_starts": events["compaction/start"], "compaction_summaries": events["compaction/summary"],
                 "compaction_prunes": events["compaction/prune"], "compaction_errors": events["compaction/errors"],
-                **{key: events[key] for key in ("saved_proofs", "saved_proofs_in_summaries", "summaries_with_progress")},
+                **{key: events[key] for key in (
+                    "saved_proofs", "saved_proofs_in_summaries", "summaries_with_progress",
+                    "compiler_saved_proofs", "compiler_saved_proofs_in_summaries",
+                )},
                 "attempt": str(path),
             }
     return attempts

@@ -173,17 +173,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   lifetime.signal.throwIfAborted()
   if (resolved.cacheEnabled) cache = new RocqPrefixCache(ctx.subprocess, spec,
     { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
-  if (resolved.compileFeedback) registerCompileFeedback(ctx,
-    { ...spec, timeoutMs: Math.min(spec.timeoutMs, resolved.compileFeedbackTimeoutMs) }, lifetime.signal, active)
+  if (resolved.compileFeedback || resolved.proofProgress) registerCompileFeedback(ctx,
+    { ...spec, timeoutMs: Math.min(spec.timeoutMs, resolved.compileFeedbackTimeoutMs) }, lifetime.signal, active,
+    { summarize: resolved.compileFeedback, proofProgress: resolved.proofProgress })
   if (resolved.proofProgress) {
     const prompt = ctx.get('systemPrompt')
     if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')
     prompt.section({
       name: 'tool:rocq-proof-progress', order: prompt.getSectionOrder('TOOL_BASH'),
-      text: ({ scope, toolSet }) => ctx.tools.get('rocq_apply', scope, toolSet) === undefined ? ''
-        : 'In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. '
+      text: ({ scope, toolSet }) => {
+        const bash = ctx.tools.get('bash', scope, toolSet) !== undefined
+        if (!bash && ctx.tools.get('rocq_apply', scope, toolSet) === undefined) return ''
+        const compile = bash ? 'Use -time on direct full Coq/Rocq file builds to record saved proof progress. ' : ''
+        return compile + 'In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. '
           + 'Omit superseded trials and diagnostics specific to those proofs. Keep reusable lemmas and tactics, '
-          + 'unresolved goals and recent failures. Recheck the proof if its source or dependencies change.',
+          + 'unresolved goals and recent failures. Recheck the proof if its source or dependencies change.'
+      },
     })
   }
   const sandbox = ctx.get('sandboxPolicy')

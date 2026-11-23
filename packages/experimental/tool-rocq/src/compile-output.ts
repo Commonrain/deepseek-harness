@@ -1,4 +1,5 @@
 /** Recognition of Coq/Rocq diagnostics and compiler-generated build chatter. */
+import { isProofTiming } from './compile-progress.ts'
 
 const location = /^\s*File "([^"]+\.v)", lines? (\d+)(?:-\d+)?(?:, characters (\d+)-\d+)?:\s*$/u
 const trace = /^\+ (?:\S*\/)?(?:coqc|coqdep|coqchk|rocq)(?:\s|$)/u
@@ -36,7 +37,7 @@ function dependencyList(line: string): boolean {
   return sourceList.test(paths)
 }
 
-function projectStream(lines: readonly string[], buildTrace: boolean) {
+function projectStream(lines: readonly string[], buildTrace: boolean, timings: boolean) {
   const kept: string[] = []
   let error: CompileError | undefined
   let omitted = false
@@ -61,7 +62,9 @@ function projectStream(lines: readonly string[], buildTrace: boolean) {
         continue
       }
     }
-    if (buildTrace && trace.test(line)) {
+    if (timings && isProofTiming(line)) {
+      omitted = true
+    } else if (buildTrace && trace.test(line)) {
       const next = lines[i + 1]?.trim()
       if (next && ((dependencyTrace.test(line) && dependencyList(next)) || (libraryTrace.test(line) && /^\/\S+$/u.test(next)))) i++
       omitted = true
@@ -79,17 +82,18 @@ function projectStream(lines: readonly string[], buildTrace: boolean) {
  * @param exitCode - Exact shell exit status, after interruption and sandbox handling.
  * @param stdout - Complete captured stdout.
  * @param stderr - Complete captured stderr.
+ * @param verifiedTiming - Omit stdout timing from a verified full compiler run.
  * @returns A summary with retained output and any located error, or undefined when there is nothing to summarize.
  */
-export function summarizeCompile(exitCode: number, stdout: string, stderr: string): CompileSummary | undefined {
+export function summarizeCompile(exitCode: number, stdout: string, stderr: string, verifiedTiming = false): CompileSummary | undefined {
   const stdoutLines = stdout.split(/\r?\n/u)
   const stderrLines = stderr.split(/\r?\n/u)
   const streams = [stdoutLines, stderrLines]
   const buildTrace = streams.some(lines => lines.some(line => trace.test(line) && /(?:\.v|coqchk)(?:\s|$)/u.test(line)))
-  const compilerIdentified = buildTrace || streams.some(lines => lines.some((_, i) => diagnostic(lines, i) !== undefined))
+  const compilerIdentified = verifiedTiming || buildTrace || streams.some(lines => lines.some((_, i) => diagnostic(lines, i) !== undefined))
   if (!compilerIdentified) return undefined
-  const out = projectStream(stdoutLines, buildTrace)
-  const err = projectStream(stderrLines, buildTrace)
+  const out = projectStream(stdoutLines, buildTrace, verifiedTiming)
+  const err = projectStream(stderrLines, buildTrace, false)
   const error = out.error ?? err.error
   const omitted = out.omitted || err.omitted
   if (!error && !omitted) return undefined

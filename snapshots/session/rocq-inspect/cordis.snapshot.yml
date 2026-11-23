@@ -27,3 +27,9 @@
 
 - id: plugin-package-inventory-deepseek
   disabled: true
+
+- id: spill-policy
+  disabled: true
+
+- id: spill-local
+  disabled: true

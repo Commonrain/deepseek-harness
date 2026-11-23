@@ -35,7 +35,7 @@ python3 Evaluation/run.py run --config Evaluation/config.local.json --ids 1 2 3 
 
 构建过程复制所选 opam prefix，依次运行 `build:artifacts` 和 `build:check` 构建 DSH，在同一工具链中编译 ProofStateDiff，并安装固定 npm 版本的对照组。构建和 profile 初始化阶段可以联网；题目执行阶段无法从网络安装依赖。对照组预安装相当于通过 `npx --package=@deepseek-ai/dsh@0.2.1-rc.5 dsh headless` 指定精确包版本；评测直接启动已安装的 CLI，无须运行时下载。
 
-若其他 checkout 已安装相同 lockfile 的依赖，可为 `build` 添加 `--dependencies-from /path/to/checkout`。镜像仍然重新构建当前 checkout 的源码。`prepare --ids 1` 仅验证指定拷贝脚本，输出保留在 `/tmp` 下的题目位置。`probe` 不调用推理接口，验证实际 agent 的 UID、文件系统挂载、capabilities、DNS、直接外连及转发服务的接口限制。
+若其他 checkout 已安装相同 lockfile 的依赖，可为 `build` 添加 `--dependencies-from /path/to/checkout`。镜像仍然重新构建当前 checkout 的源码。Docker 在基础镜像和构建缓存可用时，可跨源码提交复用 Debian 依赖层。`prepare --ids 1` 仅验证指定拷贝脚本，输出保留在 `/tmp` 下的题目位置。`probe` 不调用推理接口，验证实际 agent 的 UID、文件系统挂载、capabilities、DNS、直接外连及转发服务的接口限制。
 
 <a id="pv-bench-t3"></a>
 ## PV-bench T3

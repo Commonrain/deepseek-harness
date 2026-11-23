@@ -98,14 +98,15 @@ def report(root: Path, flash: bool, expected_pairs: int) -> bool:
             **{key: sum(row[key] or 0 for row in group) for key in (
                 "agent_seconds", "requests", "reported_tokens", *TOKEN_FIELDS, "compaction_summaries",
                 "compaction_prunes", "compaction_errors", "saved_proofs", "saved_proofs_in_summaries",
-                "summaries_with_progress",
+                "summaries_with_progress", "compiler_saved_proofs", "compiler_saved_proofs_in_summaries",
             )},
         }
         totals[arm] = stats
         print(f"{arm} pass={stats['passed']}/{stats['attempts']}, {stats['agent_seconds'] / 60:.2f} agent min, "
               f"{stats['requests']} requests, {stats['reported_tokens']:,} tokens, "
               f"CNY {stats['reported_flash_idle_cny']}, {stats['compaction_summaries']} summaries, "
-              f"{stats['saved_proofs']} saved proofs, {stats['saved_proofs_in_summaries']} included in summaries")
+              f"{stats['saved_proofs']} saved proof records, {stats['saved_proofs_in_summaries']} included in summaries "
+              f"({stats['compiler_saved_proofs_in_summaries']} from compiler runs)")
 
     ratios = {}
     for key in METRICS:
