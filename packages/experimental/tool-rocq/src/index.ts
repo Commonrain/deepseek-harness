@@ -71,7 +71,7 @@ export interface Config {
   maxStderrBytes?: number
   /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
   compileFeedback?: boolean
-  /** Record verified saved proofs for history compaction (default false). */
+  /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
   /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
@@ -181,14 +181,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')
     prompt.section({
       name: 'tool:rocq-proof-progress', order: prompt.getSectionOrder('TOOL_BASH'),
-      text: ({ scope, toolSet }) => {
-        const bash = ctx.tools.get('bash', scope, toolSet) !== undefined
-        if (!bash && ctx.tools.get('rocq_apply', scope, toolSet) === undefined) return ''
-        const compile = bash ? 'Use -time on direct full Coq/Rocq file builds to record saved proof progress. ' : ''
-        return compile + 'In a context checkpoint, retain Saved proof progress entries with the declaration, file and source version. '
-          + 'Omit superseded trials and diagnostics specific to those proofs. Keep reusable lemmas and tactics, '
-          + 'unresolved goals and recent failures. Recheck the proof if its source or dependencies change.'
-      },
+      text: ({ scope, toolSet }) => ctx.tools.get('bash', scope, toolSet) === undefined ? ''
+        : 'Use -time on direct full Coq/Rocq file builds to record saved proof progress.',
     })
   }
   const sandbox = ctx.get('sandboxPolicy')

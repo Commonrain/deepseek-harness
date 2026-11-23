@@ -89,8 +89,6 @@ Run the [lookup comparison](test_pvbench_lookup.py) from the repository root wit
 
 The first run builds the dedicated image if needed. Use `--build` to refresh it after source changes, or `--build-only` to build and audit without model calls. Results under `Evaluation/runs/pvbench/lookup-ab/` include `comparison.csv` with per-attempt API usage, agent time, grading, and query call counts, plus `lookup-comparison.json` with pass counts and paired geometric means for pairs that passed in both arms and have complete usage. Flash costs use the off-peak rates of ¥0.02 per million cache-hit input tokens, ¥1 per million cache-miss input tokens, and ¥4 per million output tokens. Shell query counts are inferred from command text.
 
-Run [the proof progress comparison](run_rocq_proof_progress_ab.sh) with `--run` to compare `proofProgress` off and on with the same pinned image, source inputs, independent grader, and compaction settings. The default selects six cases and repeats each arm twice. Both arms use earlier compaction pressure by default. Pass `--normal-pressure` to use the profile threshold. The report under `Evaluation/runs/pvbench/proof-progress-ab/` includes API usage, agent time, pass counts, and counts of saved proof records included in summary inputs. Use `--build-only` for the keyless image audit.
-
 <a id="configuration"></a>
 ## Configuration
 
@@ -113,7 +111,6 @@ Edit [config.example.json](config.example.json) through your ignored `config.loc
 | `enable_proof_search` | Default `false`. Set `true` to expose the local `proof_search` tool in the enhanced group |
 | `proof_tool_guidance` | Default `true`. Set `false` to give both profiles the common task prompt without the proof-tool guidance appendix |
 | `rocq_compile_feedback` | Default `false`. Set `true` to enable [compact Bash compilation feedback](../packages/experimental/tool-rocq/README.md#use-this-package) in the enhanced group |
-| `compaction_trial` | Default `null`. The `off` and `early` settings select the compaction A/B arms and disable goal and workflow tools in both. |
 | `local_base_url`, `local_model`, `local_context_window` | OpenAI-compatible local search server, model, and context capacity |
 | `search_timeout_seconds` | `null` by default: no separate search deadline; a positive integer adds one, while the whole-attempt deadline always applies |
 | `search_max_output_tokens`, `search_max_calls`, `search_max_results` | `null` by default: no evaluation-added output, retrieval-call, or reference-count limit; positive integers opt into those limits |
@@ -176,7 +173,7 @@ python3 Evaluation/tests/smoke_search_context.py
 python3 Evaluation/tests/smoke_tools.py --id 1 --max-seconds 240
 ```
 
-The keyless tests cover proof restrictions, fixed-upstream routing, complete reasoning/tool log retention, cumulative usage, missing-usage handling, local-token exclusion, repetitions, and prompt parity. The offline `smoke_recovery.py` runs both installed CLIs against a deliberately truncated fake upstream, checks retry completion, confirms the default model requests omit local proof search, and verifies that failed-step tools never execute; it makes no external model calls. The offline `smoke_search_context.py` uses a small test-only pressure threshold to force child compaction, and verifies fresh context, read-only tools, and server-managed local output budgets. Docker `probe` supplies the separate operating-system isolation check. Build logs are retained under `Evaluation/build/`, generated staging files under `Evaluation/.cache/`, and image build logs under `/opt/evaluation/build-logs/`.
+The keyless tests cover proof restrictions, fixed-upstream routing, complete reasoning/tool log retention, cumulative usage, missing-usage handling, local-token exclusion, repetitions, and prompt parity. The offline `smoke_recovery.py` runs both installed CLIs against a deliberately truncated fake upstream, checks retry completion, confirms the default model requests omit local proof search, and verifies that failed-step tools never execute; it makes no external model calls. The offline `smoke_search_context.py` verifies fresh context, read-only tools, and server-managed local output budgets. Docker `probe` supplies the separate operating-system isolation check. Build logs are retained under `Evaluation/build/`, generated staging files under `Evaluation/.cache/`, and image build logs under `/opt/evaluation/build-logs/`.
 
 `smoke_tools.py` makes real API and local-model requests. It explicitly enables local proof search. Its diagnostic prompt requires successful calls to both tools and a passing proof; results go under `runs/tools-smoke/`. This prompt is not used by the comparative evaluation.
 

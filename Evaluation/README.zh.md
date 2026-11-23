@@ -89,8 +89,6 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 
 首次运行时按需构建专用镜像。源码更新后可以加 `--build` 刷新镜像，或用 `--build-only` 构建并审查镜像而不调用模型。结果在 `Evaluation/runs/pvbench/lookup-ab/` 下。`comparison.csv` 记录每次尝试的 API 用量、agent 耗时、评分和查询调用数。`lookup-comparison.json` 记录通过数，以及两组均通过且用量完整的配对几何平均。Flash 费用按空闲时段费率计算，缓存命中输入 ¥0.02/百万 token、未命中输入 ¥1/百万 token、输出 ¥4/百万 token。Shell 查询次数根据命令文本估算。
 
-运行[证明进展对照](run_rocq_proof_progress_ab.sh)并传入 `--run`，比较关闭和开启 `proofProgress`。两组共用固定镜像、源码输入、独立评分和压缩设置。默认选择六题，每题每组重复两次。默认两组都使用较低的压缩阈值，可传 `--normal-pressure` 改用 profile 的阈值。`Evaluation/runs/pvbench/proof-progress-ab/` 下的报告包含 API 用量、agent 耗时、通过数和进入摘要输入的已保存证明记录数。用 `--build-only` 执行无密钥镜像审核。
-
 <a id="configuration"></a>
 ## 配置
 
@@ -113,7 +111,6 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 | `enable_proof_search` | 默认 `false`。设为 `true` 时，增强组向模型声明本地 `proof_search` 工具 |
 | `proof_tool_guidance` | 默认 `true`。设为 `false` 时，两个 profile 都只接收共同题目提示，省略额外的证明工具指导 |
 | `rocq_compile_feedback` | 默认 `false`。设为 `true` 时，在增强组启用 [Bash 编译精简反馈](../packages/experimental/tool-rocq/README.zh.md#use-this-package) |
-| `compaction_trial` | 默认 `null`。`off` 和 `early` 选择上下文压缩的 A/B 分组，两组均禁用目标和工作流工具。 |
 | `local_base_url`, `local_model`, `local_context_window` | 兼容 OpenAI 的本地搜索服务、模型和上下文容量 |
 | `search_timeout_seconds` | 默认 `null`：不增加独立检索时限；正整数可添加时限，整题时限始终生效 |
 | `search_max_output_tokens`, `search_max_calls`, `search_max_results` | 默认 `null`：评测不额外限制输出、检索调用次数或引用数量；可用正整数显式启用这些限制 |
@@ -176,7 +173,7 @@ python3 Evaluation/tests/smoke_search_context.py
 python3 Evaluation/tests/smoke_tools.py --id 1 --max-seconds 240
 ```
 
-无密钥测试覆盖证明限制、固定上游路由、完整思考/工具日志保留、累计用量、缺失用量处理、本地 token 排除、重复统计及提示一致性。离线 `smoke_recovery.py` 让两个已安装 CLI 连接故意截断响应的模拟上游，检查重试成功、默认模型请求不含本地证明检索工具，以及失败步骤的工具未执行；它不调用外部模型。离线 `smoke_search_context.py` 使用仅限测试的小压力阈值强制触发子代理压缩，并验证独立上下文、只读工具和由服务器分配本地输出预算。Docker `probe` 单独验证操作系统隔离。构建日志保留在 `Evaluation/build/`，生成的暂存文件位于 `Evaluation/.cache/`，镜像构建日志位于 `/opt/evaluation/build-logs/`。
+无密钥测试覆盖证明限制、固定上游路由、完整思考/工具日志保留、累计用量、缺失用量处理、本地 token 排除、重复统计及提示一致性。离线 `smoke_recovery.py` 让两个已安装 CLI 连接故意截断响应的模拟上游，检查重试成功、默认模型请求不含本地证明检索工具，以及失败步骤的工具未执行；它不调用外部模型。离线 `smoke_search_context.py` 验证独立上下文、只读工具和由服务器分配本地输出预算。Docker `probe` 单独验证操作系统隔离。构建日志保留在 `Evaluation/build/`，生成的暂存文件位于 `Evaluation/.cache/`，镜像构建日志位于 `/opt/evaluation/build-logs/`。
 
 `smoke_tools.py` 会调用真实 API 和本地模型。它显式启用本地证明检索。独立诊断提示要求两个工具均调用成功且证明通过；结果位于 `runs/tools-smoke/`。正式比较评测不使用此诊断提示。
 

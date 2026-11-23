@@ -71,8 +71,6 @@ def load_config(path: Path, overrides=None) -> dict:
     for field in ("enable_proof_search", "proof_tool_guidance", "rocq_compile_feedback"):
         if type(config[field]) is not bool:
             raise ValueError(f"{field} must be a boolean")
-    if config["compaction_trial"] not in (None, "off", "early"):
-        raise ValueError("compaction_trial must be null, off, or early")
     for field in ("repeats", "jobs", "max_seconds", "setup_seconds", "grade_seconds", "cpus", "pids_limit",
                   "local_context_window"):
         if type(config[field]) is not int or config[field] < 1:

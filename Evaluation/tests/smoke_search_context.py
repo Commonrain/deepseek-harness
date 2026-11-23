@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Offline real-CLI smoke of fresh search context, server-managed output budgets, and child-history compaction."""
+"""Offline real-CLI smoke of fresh search context and server-managed output budgets."""
 import argparse
-import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -23,8 +22,8 @@ def inside():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         source = root / 'fixture.v'
-        source.write_text('\n'.join(hashlib.sha512(str(i).encode()).hexdigest() for i in range(250)) + '\n')
-        state = {'parent': 0, 'child': 0, 'summaries': 0}
+        source.write_text('(* No declarations in this fixture. *)\n')
+        state = {'parent': 0, 'child': 0}
         sentinel = 'PARENT_HISTORY_MUST_NOT_BE_INHERITED'
 
         class Upstream(BaseHTTPRequestHandler):
@@ -48,33 +47,24 @@ def inside():
                              usage={'output_tokens': 20}), dict(type='message_stop')]
                     body = ''.join('event: '+e['type']+'\ndata: '+json.dumps(e)+'\n\n' for e in events).encode()
                 else:
-                    # Compaction retains the tool prefix and appends its summarization instruction.
                     names = {t.get('function', {}).get('name') for t in payload.get('tools', [])}
-                    if 'acting as a compaction engine' in str(payload['messages'][-1].get('content')):
-                        state['summaries'] += 1
-                        delta = {'content': 'Search checkpoint: fixture.v was read. No mathematical declarations were found. Submit a no-match report.'}
-                        reason = 'stop'
+                    state['child'] += 1
+                    budget = payload.get('max_tokens', payload.get('max_completion_tokens'))
+                    assert budget is None, budget
+                    state['output_budget'] = 'server managed'
+                    assert sentinel not in json.dumps(payload), 'Parent history leaked into fresh search'
+                    assert names <= {'read', 'grep', 'glob', 'structured_output'}, names
+                    if state['child'] == 1:
+                        name, arguments = 'read', {'file_path': str(source)}
                     else:
-                        state['child'] += 1
-                        state[f'child_{state["child"]}_chars'] = len(json.dumps(payload['messages']))
-                        state[f'child_{state["child"]}_tool_tail'] = [str(m.get('content'))[:150] for m in payload['messages'] if m['role'] == 'tool'][-1:]
-                        budget = payload.get('max_tokens', payload.get('max_completion_tokens'))
-                        assert budget is None, budget
-                        state['output_budget'] = 'server managed'
-                        assert sentinel not in json.dumps(payload), 'Parent history leaked into fresh search'
-                        assert names <= {'read', 'grep', 'glob', 'structured_output'}, names
-                        if state['child'] == 1:
-                            name, arguments = 'read', {'file_path': str(source)}
-                        else:
-                            name, arguments = 'structured_output', {'outcome': 'no-match', 'summary': 'No mathematical declaration in fixture.',
-                                'searched': [str(source)], 'hits': []}
-                        delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'child_{state["child"]}',
-                            'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
-                        reason = 'tool_calls'
+                        name, arguments = 'structured_output', {'outcome': 'no-match', 'summary': 'No mathematical declaration in fixture.',
+                            'searched': [str(source)], 'hits': []}
+                    delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': f'child_{state["child"]}',
+                        'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
                     frames = [{'id': 'chat_test', 'object': 'chat.completion.chunk', 'created': 0, 'model': payload['model'],
                                'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]},
                               {'id': 'chat_test', 'object': 'chat.completion.chunk', 'created': 0, 'model': payload['model'],
-                               'choices': [{'index': 0, 'delta': {}, 'finish_reason': reason}],
+                               'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'tool_calls'}],
                                'usage': {'prompt_tokens': 1000, 'completion_tokens': 20, 'total_tokens': 1020}}]
                     body = (''.join('data: '+json.dumps(f)+'\n\n' for f in frames)+'data: [DONE]\n\n').encode()
                 self.send_response(200)
@@ -96,11 +86,6 @@ def inside():
                 for row in rows:
                     if row.get('id') == 'llm-deepseek': row['config']['baseURL'] = f'http://127.0.0.1:{relay.server_port}/api'
                     if row.get('id') == 'llm-pi-ai': row['config']['providers']['strata']['baseURL'] = f'http://127.0.0.1:{relay.server_port}/local/v1'
-                # A small test threshold forces compaction with a small fixture; deployment retains DSH defaults.
-                rows += [{'id': 'tool-result-pruner', 'disabled': True},
-                         {'id': 'compaction-basic', 'config': {'modelPolicies': [{
-                             'provider': 'strata', 'model': config['local_model'], 'thresholdRatio': 0.015,
-                             'retainTokens': 256, 'maxTokens': 512}]}}]
                 overlay = root / 'patch.json'
                 overlay.write_text(json.dumps(rows))
                 home = root / 'home'
@@ -113,8 +98,8 @@ def inside():
                     text=True, capture_output=True, cwd=root, env=env, timeout=90)
                 assert result.returncode == 0, result.stderr[-3000:]
                 assert 'search context smoke passed' in result.stdout, result.stdout[-5000:]
-                assert state['child'] == 2 and state['summaries'] >= 1, (state, result.stderr[-3000:])
-        print('tools: fresh child excludes parent history; search lets server allocate output budget; child compaction ran through local model', state)
+                assert state['child'] == 2, (state, result.stderr[-3000:])
+        print('tools: fresh child excludes parent history and lets the search server allocate the output budget', state)
 
 
 if __name__ == '__main__':

@@ -252,7 +252,7 @@ def main() -> None:
     config = load_config(args.config, {
         "image": args.image, "cases": args.cases, "repeats": args.repeats, "jobs": args.jobs,
         "max_seconds": args.max_seconds, "variants": ["tools"], "enable_proof_search": False,
-        "proof_tool_guidance": False, "rocq_compile_feedback": True, "compaction_trial": "off",
+        "proof_tool_guidance": False, "rocq_compile_feedback": True,
     })
     if config["dataset"] != "pvbench":
         parser.error("A PV-bench configuration is required")

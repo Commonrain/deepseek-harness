@@ -22,16 +22,6 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
     rows += [{"id": name, "disabled": True} for name in (
         "tool-web", "tool-subagent", "tool-subagent-fork", "tool-subagent-control",
         "tool-subagent-list-agents", "session-title-llm")]
-    compaction_trial = config.get("compaction_trial")
-    if compaction_trial is not None:
-        rows += [
-            {"id": "compaction-basic", "config": {
-                "auto": compaction_trial == "early", "thresholdRatio": 0.08,
-                "retainTokens": 24_000, "maxTokens": 8_192,
-            }},
-            {"id": "tool-workflow", "disabled": True},
-            {"id": "tool-goal", "disabled": True},
-        ]
     if variant == "native":
         return rows
     search_enabled = proof_search_enabled(config, variant)
@@ -64,7 +54,6 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
         {"id": "tool-rocq", "name": "/opt/project/packages/experimental/tool-rocq/lib/index.js",
          "config": {"binary": "/opt/proof_state_diff.exe", "cwd": "/work", "projectRoot": "/work", "coqArgs": list(coq_args),
                     **({"maxAlternatives": alternatives_limit} if alternatives_limit > 1 and "alternatives_limit" in config else {}),
-                    **({"proofProgress": config["proof_progress_enabled"]} if "proof_progress_enabled" in config else {}),
                     **({"compileFeedback": True} if config["rocq_compile_feedback"] else {})}},
     ]})
     if "lookup_trial_enabled" in config:

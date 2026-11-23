@@ -4414,7 +4414,7 @@ export interface Config {
   maxStderrBytes?: number
   /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
   compileFeedback?: boolean
-  /** Record verified saved proofs for history compaction (default false). */
+  /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
   /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
