@@ -4372,10 +4372,10 @@ export interface Config {
 ```ts config-catalog
 /** Native toolchain selection and explicit acquisition/execution budgets. */
 export interface Config {
-  /** Native executable path in the subprocess execution world. */
-  binary: string
-  /** Working directory for process launch and relative binary arguments. */
-  cwd: string
+  /** Native executable path, required with cwd to register Rocq query tools. */
+  binary?: string
+  /** Native backend working directory, required when binary is set. */
+  cwd?: string
   /** Fixed arguments before the native query flags; normally empty. */
   binaryArgs?: string[]
   /** Target opam switch; omit to run an already configured environment directly. */
@@ -4416,7 +4416,7 @@ export interface Config {
   compileFeedback?: boolean
   /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
-  /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
+  /** Deadline for diagnostic compiler replay, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
   /** Maximum source files considered by a project declaration lookup (default 512). */
   lookupMaxFiles?: number

@@ -59,6 +59,12 @@ export interface BashEnvContributor {
    * @returns a partial map containing only keys declared in {@link variables}.
    */
   resolve(execution: ToolExecution): Readonly<Partial<Record<DshEnvironmentKey, string>>>
+  /**
+   * Supply a trusted executable directory for this shell call.
+   * @param execution - the current tool execution.
+   * @returns a directory in the shell's execution world, when applicable.
+   */
+  resolvePath?(execution: ToolExecution): string | undefined
 }
 
 /** An enumerable declaration returned by {@link ShellEnvRegistry.list}. */
@@ -182,6 +188,18 @@ export class ShellEnvRegistry extends Service {
     }
 
     return Object.freeze(Object.fromEntries(Object.entries(values).sort(([left], [right]) => left.localeCompare(right))))
+  }
+
+  /**
+   * Collect executable directories contributed for one call in registration order.
+   * @param execution - the current tool execution.
+   * @returns directories to search before the ordinary PATH.
+   */
+  collectPath(execution: ToolExecution): string[] {
+    return [...this.contributors.values()].flatMap((contributor) => {
+      const path = contributor.resolvePath?.(execution)
+      return path === undefined ? [] : [path]
+    })
   }
 
   // TODO(bash-env-list-builtins): Include registry-owned built-ins before diagnostics,

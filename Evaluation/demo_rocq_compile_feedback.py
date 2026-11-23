@@ -16,11 +16,12 @@ PLUGIN = REPO / "packages/experimental/tool-rocq"
 FIXTURE = (
     "Arguments Nat.add n m.\n"
     "Goal forall n : nat, n = n.\n"
-    "  intro n.\n"
-    "  exact 0.\n"
+    "  intro n. exact\n"
+    "    (* This period. is inside the failing sentence. *)\n"
+    "    0.\n"
     "Qed.\n"
 )
-CONTEXT = "Proof context before the failing sentence (rocq_inspect):"
+CONTEXT = "Proof context before the failing sentence (captured Rocq compile):"
 MASKED_FAILURE = "Compiler error reported despite shell exit code 0."
 
 
@@ -43,10 +44,12 @@ def replay_parts(command: str) -> list[dict]:
     ]
 
 
-def run_profile(opam: list[str], node: str, directory: Path, prover: Path | None) -> str:
+def run_profile(opam: list[str], node: str, directory: Path, enhanced: bool, prover: Path | None) -> str:
     directory.mkdir()
-    (directory / "Proof.v").write_text(FIXTURE)
-    (directory / "verify.sh").write_text("#!/bin/sh\nset -ex\ncoqc --version\ncoqc Proof.v\n")
+    scratch = directory / "scratch"
+    scratch.mkdir()
+    (scratch / "Proof.v").write_text(FIXTURE)
+    (directory / "verify.sh").write_text("#!/bin/sh\nset -ex\ncd scratch\ncoqc --version\nexec coqc Proof.v\n")
     replay = directory / "replay.json"
     write_json(replay, replay_parts("printf '%s\\n' 'Checking project'\nsh ./verify.sh 2>&1 | tail -40"))
     patches = [
@@ -59,10 +62,12 @@ def run_profile(opam: list[str], node: str, directory: Path, prover: Path | None
                                 "providers": [{"id": "deepseek-official", "name": "Offline replay",
                                                "models": ["deepseek-v4-flash"]}]}}]},
     ]
-    if prover:
+    if enhanced:
+        config: dict[str, str | bool] = {"compileFeedback": True}
+        if prover:
+            config.update(binary=str(prover.resolve()), cwd=str(directory), projectRoot=str(directory))
         patches.append({"insert": [{"id": "tool-rocq", "name": str(PLUGIN / "lib/index.js"),
-                                    "config": {"binary": str(prover), "cwd": str(directory),
-                                               "projectRoot": str(directory), "compileFeedback": True}}]})
+                                    "config": config}]})
     patch = directory / "profile.json"
     write_json(patch, patches)
     env = {**os.environ, "DSH_HOME": str(directory / ".dsh"), "DSH_AGENTS_HOME": str(directory / ".agents"),
@@ -79,6 +84,8 @@ def run_profile(opam: list[str], node: str, directory: Path, prover: Path | None
     results = [event["result"] for event in events if event.get("type") == "tool_result"]
     if len(results) != 1:
         raise RuntimeError(f"Expected one Bash result, got {len(results)}")
+    if (scratch / "Proof.v").read_text() != FIXTURE or list(scratch.glob("*.vo")):
+        raise RuntimeError("Diagnostic replay changed the source or published a compiled proof.")
     return results[0]
 
 
@@ -93,22 +100,18 @@ def main() -> None:
     if not (REPO / "apps/cli/lib/bin.js").is_file() or not (PLUGIN / "lib/index.js").is_file():
         parser.error("Build DSH artifacts first with pnpm run build:artifacts")
     opam = ["opam", "exec", f"--switch={args.switch}", "--"]
-    prover = args.prover
-    if prover is None:
-        build = f"_build/{args.switch}"
-        subprocess.run([*opam, "make", "-C", str(PLUGIN / "native"), f"BUILD_DIR={build}", "build"],
-                       check=True, stdout=subprocess.DEVNULL)
-        prover = PLUGIN / "native" / build / "default/ProofStateDiff/proof_state_diff.exe"
     with TemporaryDirectory(prefix="rocq-compile-feedback-") as scratch:
         temporary = Path(scratch)
-        baseline = run_profile(opam, args.node, temporary / "native", None)
-        enhanced = run_profile(opam, args.node, temporary / "tools", prover.resolve())
+        baseline = run_profile(opam, args.node, temporary / "native", False, None)
+        enhanced = run_profile(opam, args.node, temporary / "tools", True, args.prover)
     for title, output in (("Native DSH", baseline), ("DSH with Rocq feedback", enhanced)):
         print(f"\n{title} ({len(output)} characters)\n{output}")
-        if "Error:" not in output or "line 4" not in output or "Checking project" not in output:
+        if "Error:" not in output or "line 5" not in output or "Checking project" not in output:
             raise RuntimeError(f"{title} did not preserve the compiler error and project output")
     if ("Warning:" not in baseline or "Warning:" in enhanced or CONTEXT in baseline
-            or CONTEXT not in enhanced or MASKED_FAILURE not in enhanced or "⊢ n = n" not in enhanced):
+            or CONTEXT not in enhanced or MASKED_FAILURE not in enhanced
+            or "n : nat" not in enhanced.split(CONTEXT, 1)[1]
+            or "n = n" not in enhanced.split(CONTEXT, 1)[1]):
         raise RuntimeError("The tool feedback did not hide the warning and attach the expected proof state")
 
 

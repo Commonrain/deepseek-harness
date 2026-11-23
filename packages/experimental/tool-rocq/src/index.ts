@@ -29,10 +29,10 @@ export const inject = ['tools', 'subprocess', 'fs', 'workingDirectory']
 
 /** Native toolchain selection and explicit acquisition/execution budgets. */
 export interface Config {
-  /** Native executable path in the subprocess execution world. */
-  binary: string
-  /** Working directory for process launch and relative binary arguments. */
-  cwd: string
+  /** Native executable path, required with cwd to register Rocq query tools. */
+  binary?: string
+  /** Native backend working directory, required when binary is set. */
+  cwd?: string
   /** Fixed arguments before the native query flags; normally empty. */
   binaryArgs?: string[]
   /** Target opam switch; omit to run an already configured environment directly. */
@@ -73,7 +73,7 @@ export interface Config {
   compileFeedback?: boolean
   /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
-  /** Deadline for automatic proof inspection, capped by timeoutMs (default 3000 ms). */
+  /** Deadline for diagnostic compiler replay, capped by timeoutMs (default 3000 ms). */
   compileFeedbackTimeoutMs?: number
   /** Maximum source files considered by a project declaration lookup (default 512). */
   lookupMaxFiles?: number
@@ -84,7 +84,7 @@ export interface Config {
 }
 
 export const Config: z<Config> = z.object({
-  binary: z.string().required(), cwd: z.string().required(), binaryArgs: z.array(String).default([]),
+  binary: z.string(), cwd: z.string(), binaryArgs: z.array(String).default([]),
   opamSwitch: z.string(), opamCommand: z.string().default('opam'), projectRoot: z.string(), coqArgs: z.array(String).default([]),
   timeoutMs: z.number().default(60_000), graceMs: z.number().default(2_000), maxEvents: z.number().default(1_000_000),
   maxStdoutBytes: z.number().default(16_000_000), maxReportChars: z.number().default(4_000),
@@ -96,7 +96,8 @@ export const Config: z<Config> = z.object({
   lookupMaxFiles: z.number().default(512), lookupMaxFileBytes: z.number().default(2_000_000), lookupMaxResults: z.number().default(12),
 })
 
-type ResolvedConfig = Required<Omit<Config, 'opamSwitch' | 'projectRoot'>> & Pick<Config, 'opamSwitch' | 'projectRoot'>
+type OptionalBackendConfig = Pick<Config, 'binary' | 'cwd' | 'opamSwitch' | 'projectRoot'>
+type ResolvedConfig = Required<Omit<Config, keyof OptionalBackendConfig>> & OptionalBackendConfig
 type CallingAgent = NonNullable<ToolRunContext['agent']>
 
 function resolveRequest(args: { file: string; line: number; column: number; changes?: RocqChanges }, tool = 'rocq_inspect'): RocqQuery {
@@ -122,8 +123,13 @@ function resolveRange(range: RocqRange | undefined, name: string): RocqRange | n
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const resolved = config as ResolvedConfig
+  const { binary: backend, cwd: backendCwd } = resolved
+  if ((backend === undefined) !== (backendCwd === undefined)) throw new Error('tool-rocq: binary and cwd are required together')
+  if (backend === undefined && !resolved.compileFeedback && !resolved.proofProgress) {
+    throw new Error('tool-rocq: configure binary and cwd or enable compiler feedback or proof progress')
+  }
   for (const field of ['binary', 'cwd', 'opamCommand'] as const) {
-    if (!resolved[field].trim()) throw new Error(`tool-rocq: ${field} must be nonempty`)
+    if (resolved[field]?.trim() === '') throw new Error(`tool-rocq: ${field} must be nonempty`)
   }
   if (resolved.opamSwitch !== undefined && !resolved.opamSwitch.trim()) throw new Error('tool-rocq: opamSwitch must be nonempty')
   for (const field of ['timeoutMs', 'graceMs', 'maxEvents', 'maxStdoutBytes', 'maxStderrBytes', 'maxReportChars', 'maxTraceSteps', 'cacheMaxEntries',
@@ -153,10 +159,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const [cleanup] = await Promise.allSettled([cache?.dispose(), ...active])
     if (cleanup.status === 'rejected') throw cleanup.reason
   })
-  const cwdTarget = await ctx.fs.resolve(resolved.cwd, { signal: lifetime.signal })
+  if (resolved.compileFeedback || resolved.proofProgress) await registerCompileFeedback(ctx, {
+    timeoutMs: Math.min(resolved.timeoutMs, resolved.compileFeedbackTimeoutMs),
+    maxStdoutBytes: resolved.maxStdoutBytes, maxReportChars: resolved.maxReportChars,
+  }, lifetime.signal, active, { summarize: resolved.compileFeedback, proofProgress: resolved.proofProgress })
+  if (resolved.proofProgress) {
+    const prompt = ctx.get('systemPrompt')
+    if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')
+    prompt.section({
+      name: 'tool:rocq-proof-progress', order: prompt.getSectionOrder('TOOL_BASH'),
+      text: ({ scope, toolSet }) => ctx.tools.get('bash', scope, toolSet) === undefined ? ''
+        : 'Use -time on direct full Coq/Rocq file builds to record saved proof progress.',
+    })
+  }
+  if (backend === undefined || backendCwd === undefined) return
+  const cwdTarget = await ctx.fs.resolve(backendCwd, { signal: lifetime.signal })
   if ((await ctx.fs.stat(cwdTarget, lifetime.signal))?.type !== 'directory') throw new Error('tool-rocq: cwd must be an existing directory')
   const cwd = ctx.fs.processPath(cwdTarget)
-  const binaryTarget = await ctx.fs.resolve(resolved.binary, { cwd, signal: lifetime.signal })
+  const binaryTarget = await ctx.fs.resolve(backend, { cwd, signal: lifetime.signal })
   const binary = await ctx.subprocess.resolveExecutable(ctx.fs.processPath(binaryTarget), undefined, lifetime.signal)
   let projectRoot: string | undefined
   if (resolved.projectRoot !== undefined) {
@@ -173,18 +193,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   lifetime.signal.throwIfAborted()
   if (resolved.cacheEnabled) cache = new RocqPrefixCache(ctx.subprocess, spec,
     { maxEntries: resolved.cacheMaxEntries, idleMs: resolved.cacheIdleMs }, lifetime.signal)
-  if (resolved.compileFeedback || resolved.proofProgress) registerCompileFeedback(ctx,
-    { ...spec, timeoutMs: Math.min(spec.timeoutMs, resolved.compileFeedbackTimeoutMs) }, lifetime.signal, active,
-    { summarize: resolved.compileFeedback, proofProgress: resolved.proofProgress })
-  if (resolved.proofProgress) {
-    const prompt = ctx.get('systemPrompt')
-    if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')
-    prompt.section({
-      name: 'tool:rocq-proof-progress', order: prompt.getSectionOrder('TOOL_BASH'),
-      text: ({ scope, toolSet }) => ctx.tools.get('bash', scope, toolSet) === undefined ? ''
-        : 'Use -time on direct full Coq/Rocq file builds to record saved proof progress.',
-    })
-  }
   const sandbox = ctx.get('sandboxPolicy')
   if (ctx.fs.sandboxMode !== undefined && !sandbox) throw new Error('tool-rocq: the mounted filesystem requires sandboxPolicy for candidate edits')
   const withAgent = async (exec: ToolRunContext, run: (agent: CallingAgent, signal: AbortSignal) => Promise<string>): Promise<string> => {

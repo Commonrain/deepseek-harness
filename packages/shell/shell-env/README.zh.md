@@ -52,6 +52,8 @@ export function apply(ctx: Context): void {
 
 contributor 必须声明它返回的每个键；返回未声明或非字符串的值会让该次调用失败。注册随注册插件的释放而释放，因此热重载插件会移除它的事实。
 
+受信任的 contributor 也可以提供 `resolvePath(execution)`，将可执行文件目录加到本次 Bash 调用的 `PATH` 开头。Bash 工具按注册顺序查找这些目录，然后查找继承的 `PATH`。
+
 ### 选择 Harness 主目录
 
 唯一配置字段决定暴露为 `DSH_HOME` 的主目录；默认解析顺序为 `dshHome` 配置、环境变量 `$DSH_HOME`，然后是 `~/.dsh`。

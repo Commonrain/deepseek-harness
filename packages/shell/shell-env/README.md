@@ -52,6 +52,8 @@ export function apply(ctx: Context): void {
 
 Contributors must declare every key they return; returning an undeclared or non-string value fails the call. Registration is disposed with the registering plugin, so hot-reloading a plugin removes its facts.
 
+A trusted contributor can also supply `resolvePath(execution)` to prepend an executable directory to a Bash call’s `PATH`. The Bash tool searches these directories in registration order before its inherited `PATH`.
+
 ### Choosing the Harness home
 
 The single config field picks the home directory exposed as `DSH_HOME`; the default resolution order is the `dshHome` config, then ambient `$DSH_HOME`, then `~/.dsh`.

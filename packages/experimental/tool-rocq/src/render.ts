@@ -217,18 +217,6 @@ export function renderResponse(response: RocqBackendResponse, mode: RocqChanges)
 }
 
 /**
- * Render the bounded proof state preceding a confirmed compiler failure.
- * @param state - Valid proof state established by replay up to the failing sentence.
- * @param maxChars - Maximum Unicode character count, including the truncation notice.
- * @returns Model-facing proof context without repeating the compiler diagnostic.
- */
-export function renderCompileContext(state: RocqProofState, maxChars: number): string {
-  const characters = Array.from(['Proof context before the failing sentence (rocq_inspect):', ...stateLines(state)].join('\n'))
-  const notice = '\n[Proof context truncated. Use rocq_inspect for details.]'
-  return characters.length <= maxChars ? characters.join('') : characters.slice(0, maxChars - notice.length).join('') + notice
-}
-
-/**
  * Print the goals and hypotheses from a completed trial observation.
  * @param state - The latest fully received proof state.
  * @returns Text for the timeout report's proof-state section.

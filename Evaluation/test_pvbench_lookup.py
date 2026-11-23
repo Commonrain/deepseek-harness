@@ -80,7 +80,7 @@ def inspect_calls(path: Path) -> dict:
                     continue
                 if event["type"] == "status" and event.get("phase") == "step_start":
                     step += 1
-                if event["type"] == "tool_result" and "Proof context before the failing sentence (rocq_inspect):" in event.get("result", ""):
+                if event["type"] == "tool_result" and "Proof context before the failing sentence (" in event.get("result", ""):
                     counts["automatic_contexts"] += 1
                 if event["type"] == "tool_result" and re.match(r"^Alternative \d+ matched \(", event.get("result") or ""):
                     counts["batch_matches"] += 1

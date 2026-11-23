@@ -3422,6 +3422,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'an immutable environment overlay containing built-ins and current contributions.',
       },
       {
+        signature: 'collectPath(execution: ToolExecution): string[]',
+        description: 'Collect executable directories contributed for one call in registration order.',
+        parameters: [{ name: 'execution', description: 'the current tool execution.' }],
+        returns: 'directories to search before the ordinary PATH.',
+      },
+      {
         signature: 'list(): BashEnvVariableInfo[]',
         description: 'Enumerate plugin-contributed variables without executing their resolvers.',
         parameters: [],
@@ -5765,7 +5771,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BashEnvContributor',
-    declaration: 'export interface BashEnvContributor {\n    name: string;\n    variables: Readonly<Record<DshEnvironmentKey, BashEnvVariable>>;\n    resolve(execution: ToolExecution): Readonly<Partial<Record<DshEnvironmentKey, string>>>;\n}',
+    declaration: 'export interface BashEnvContributor {\n    name: string;\n    variables: Readonly<Record<DshEnvironmentKey, BashEnvVariable>>;\n    resolve(execution: ToolExecution): Readonly<Partial<Record<DshEnvironmentKey, string>>>;\n    resolvePath?(execution: ToolExecution): string | undefined;\n}',
   },
   {
     name: 'BashEnvVariable',

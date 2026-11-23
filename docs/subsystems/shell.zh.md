@@ -302,6 +302,13 @@ register(contributor: BashEnvContributor): () => void
 collect(execution: ToolExecution): DshEnvironment
 
 /**
+ * Collect executable directories contributed for one call in registration order.
+ * @param execution - the current tool execution.
+ * @returns directories to search before the ordinary PATH.
+ */
+collectPath(execution: ToolExecution): string[]
+
+/**
  * Enumerate plugin-contributed variables without executing their resolvers.
  * @returns declarations sorted by environment variable name.
  */
