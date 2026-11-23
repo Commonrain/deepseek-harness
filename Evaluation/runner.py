@@ -83,10 +83,11 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
         (attempt / directory).mkdir()
     shutil.copytree(inputs / "workspace", attempt / "workspace", dirs_exist_ok=True)
     # Profiles are initialized at image build time, when npm/network access is permitted.
+    launcher = "tools" if config.get("same_runtime") else variant
     exporter = "dsh-eval-home-" + uuid.uuid4().hex[:16]
     try:
         docker("create", "--name", exporter, config["image"])
-        docker("cp", f"{exporter}:/opt/{variant}-home/.", str(attempt / "state"))
+        docker("cp", f"{exporter}:/opt/{launcher}-home/.", str(attempt / "state"))
     finally:
         docker_remove(exporter)
     token = secrets.token_hex(32)
@@ -102,7 +103,7 @@ def run_attempt(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     prompt_variant = variant if config["proof_tool_guidance"] else "native"
     prompt = "" if probe else DATASETS[config["dataset"]].prompt(metadata, prompt_variant)
     (attempt / "prompt.txt").write_text(prompt)
-    write_json(attempt / "config/runtime.json", {"variant": variant, "prompt": prompt,
+    write_json(attempt / "config/runtime.json", {"variant": launcher, "prompt": prompt,
                "max_seconds": config["max_seconds"], "probe": probe})
     identity = uuid.uuid4().hex[:16]
     network, relay, agent = ("dsh-eval-net-" + identity, "dsh-eval-relay-" + identity, "dsh-eval-agent-" + identity)
@@ -279,12 +280,13 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
 
 
 def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt_errors: bool = True,
-        lookup_ab: bool = False) -> Path:
+        lookup_ab: bool = False, same_runtime: bool = False) -> Path:
     """Prepare each case once, then bound independent attempts and serialize incremental reports.
 
     Ctrl+C or a supplied stop event stops admission and waits for active Docker cleanup.
     Unstarted attempts have no result record; cancelled started attempts remain in summaries.
     The lookup comparison shares prepared inputs and the enhanced runtime across both arms.
+    With same_runtime, both native and tools use the checkout's DSH CLI and profile home.
     """
     if os.getuid() == 0:
         raise ValueError("Run the orchestrator as a non-root user with Docker access")
@@ -300,8 +302,11 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     write_json(root / "config.json", config)
     image = json.loads(docker("image", "inspect", config["image"]).stdout)[0]["Id"]
     write_json(root / "image.json", image)
-    runtime = {**config, "image": image}
-    (root / "versions.json").write_text(image_file(runtime, "versions.json"))
+    runtime = {**config, "image": image, "same_runtime": same_runtime}
+    versions = json.loads(image_file(runtime, "versions.json"))
+    versions["attempt_versions"] = {variant: versions["tools" if same_runtime else variant]
+                                   for variant in config["variants"]}
+    write_json(root / "versions.json", versions)
     templates = (json.loads(image_file(runtime, "tools-template.json"))
                  if any(proof_search_enabled(runtime, variant) for variant in runtime["variants"]) else [])
     print(f"Results: {root}", flush=True)
