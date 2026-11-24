@@ -71,10 +71,10 @@ export interface Config {
   maxStderrBytes?: number
   /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
   compileFeedback?: boolean
+  /** Log unavailable compiler proof context to host stderr when compile feedback is enabled (default false). */
+  compileFeedbackLogFailures?: boolean
   /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
-  /** Deadline for diagnostic compiler replay, capped by timeoutMs (default 3000 ms). */
-  compileFeedbackTimeoutMs?: number
   /** Maximum source files considered by a project declaration lookup (default 512). */
   lookupMaxFiles?: number
   /** Maximum bytes read from each lookup source or compiler index (default 2000000). */
@@ -92,7 +92,7 @@ export const Config: z<Config> = z.object({
   resultMaxEntries: z.number().default(4), resultIdleMs: z.number().default(300_000),
   maxTraceSteps: z.number().default(5), maxAlternatives: z.number().min(2).default(4), maxStderrBytes: z.number().default(64_000),
   proofProgress: z.boolean().default(false),
-  compileFeedback: z.boolean().default(false), compileFeedbackTimeoutMs: z.number().default(3_000),
+  compileFeedback: z.boolean().default(false), compileFeedbackLogFailures: z.boolean().default(false),
   lookupMaxFiles: z.number().default(512), lookupMaxFileBytes: z.number().default(2_000_000), lookupMaxResults: z.number().default(12),
 })
 
@@ -141,10 +141,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (resolved[field] > maxTimerMs) throw new Error(`tool-rocq: ${field} exceeds the Node timer range`)
   }
   if (resolved.maxReportChars < 512) throw new Error('tool-rocq: maxReportChars must be at least 512')
-  if (!Number.isSafeInteger(resolved.compileFeedbackTimeoutMs)
-    || resolved.compileFeedbackTimeoutMs < 1 || resolved.compileFeedbackTimeoutMs > 2_147_483_647) {
-    throw new Error('tool-rocq: compileFeedbackTimeoutMs must be a positive integer within the Node timer range')
-  }
   const results = new RocqResults(resolved.resultMaxEntries, resolved.resultIdleMs)
   const lifetime = new AbortController()
   const active = new Set<Promise<unknown>>()
@@ -160,9 +156,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (cleanup.status === 'rejected') throw cleanup.reason
   })
   if (resolved.compileFeedback || resolved.proofProgress) await registerCompileFeedback(ctx, {
-    timeoutMs: Math.min(resolved.timeoutMs, resolved.compileFeedbackTimeoutMs),
+    timeoutMs: resolved.timeoutMs,
     maxStdoutBytes: resolved.maxStdoutBytes, maxReportChars: resolved.maxReportChars,
-  }, lifetime.signal, active, { summarize: resolved.compileFeedback, proofProgress: resolved.proofProgress })
+  }, lifetime.signal, active, { summarize: resolved.compileFeedback, proofProgress: resolved.proofProgress,
+    logFailures: resolved.compileFeedbackLogFailures })
   if (resolved.proofProgress) {
     const prompt = ctx.get('systemPrompt')
     if (!prompt) throw new Error('tool-rocq: proofProgress requires systemPrompt')

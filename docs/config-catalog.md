@@ -4414,10 +4414,10 @@ export interface Config {
   maxStderrBytes?: number
   /** Summarize recognized foreground Bash builds and inspect the first proof error (default false). */
   compileFeedback?: boolean
+  /** Log unavailable compiler proof context to host stderr when compile feedback is enabled (default false). */
+  compileFeedbackLogFailures?: boolean
   /** Report verified proof closes in saved source (default false). */
   proofProgress?: boolean
-  /** Deadline for diagnostic compiler replay, capped by timeoutMs (default 3000 ms). */
-  compileFeedbackTimeoutMs?: number
   /** Maximum source files considered by a project declaration lookup (default 512). */
   lookupMaxFiles?: number
   /** Maximum bytes read from each lookup source or compiler index (default 2000000). */

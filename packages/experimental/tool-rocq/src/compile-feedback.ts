@@ -19,17 +19,17 @@ const bashResult = z.object({ kind: z.literal('foreground'), cwd: z.string(), ex
 /**
  * Register compilation summaries without changing the original command or canonical tool value.
  * @param ctx - Scoped filesystem, subprocess, tool policy and prompt services.
- * @param spec - Compiler diagnostic replay and output budgets.
+ * @param spec - Proof progress deadline and compiler output budgets.
  * @param lifetime - Plugin cancellation.
  * @param active - Optional inspections joined during plugin disposal.
- * @param options - Enable compiler error summaries and saved proof confirmations independently.
+ * @param options - Enable compiler summaries, host diagnostics, and saved proof confirmations.
  */
 export async function registerCompileFeedback(ctx: Context, spec: Pick<RocqProcessSpec, 'timeoutMs' | 'maxStdoutBytes' | 'maxReportChars'>,
   lifetime: AbortSignal, active: Set<Promise<unknown>>,
-  options: { summarize: boolean; proofProgress: boolean }): Promise<void> {
+  options: { summarize: boolean; proofProgress: boolean; logFailures: boolean }): Promise<void> {
   const prompt = ctx.get('systemPrompt')
   if (!prompt) throw new Error('tool-rocq: compileFeedback requires systemPrompt')
-  const capture = options.summarize ? await registerCompilerCapture(ctx, spec, lifetime, active) : undefined
+  const capture = options.summarize ? await registerCompilerCapture(ctx, spec, lifetime, active, options.logFailures) : undefined
   const observations = new WeakMap<ToolExecution, CompileProgressSource>()
   if (options.summarize) prompt.section({
     name: 'tool:rocq-compile-feedback', order: prompt.getSectionOrder('TOOL_BASH'),

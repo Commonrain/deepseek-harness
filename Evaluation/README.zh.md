@@ -82,7 +82,7 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 
 用 [Rocq 工具对照脚本](run_rocq_tools_ab.sh) 在同一个 DSH 构建上比较 12 道题，其中一组启用 Rocq 工具和编译反馈。导出 `DEEPSEEK_API_KEY` 后，源码更新时运行 `./Evaluation/run_rocq_tools_ab.sh --run --build`。默认每题每组跑两次，最多同时八路。用 `--repeats 1` 缩小首轮规模，或用 `--probe-only` 无密钥检查镜像和隔离。
 
-结果写入 `Evaluation/runs/pvbench/rocq-tools-ab/` 下的 `comparison.csv` 和 `rocq-tools-comparison.json`。先比较所有尝试的通过数、模型总用量和 agent 总耗时，再比较双方均通过的配对的费用和耗时。错误覆盖率统计有明确编译错误位置的 Bash 结果中，有多少附上了自动证明状态。`bash_show_calls` 另外统计 Bash 命令文本中的 `Show.` 和 `Show N.`。
+结果写入 `Evaluation/runs/pvbench/rocq-tools-ab/` 下的 `comparison.csv` 和 `rocq-tools-comparison.json`。先比较所有尝试的通过数、模型总用量和 agent 总耗时，再比较双方均通过的配对的费用和耗时。错误覆盖率统计有明确编译错误位置的 Bash 结果中，有多少附上了自动证明状态。`bash_show_calls` 另外统计 Bash 命令文本中的 `Show.` 和 `Show N.`。每次工具组运行会把缺少证明状态的原因写入 `agent.stderr.log`，以 `dsh: rocq-compile-feedback` 开头。
 
 ### 比较引理查询工具
 

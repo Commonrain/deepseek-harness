@@ -12,31 +12,55 @@ import { z } from 'zod'
 import type { CompileError } from './compile-output.ts'
 import type { RocqProcessSpec } from './process.ts'
 
-const report = z.object({ file: z.string(), line: z.number().int().positive(),
-  column: z.number().int().nonnegative(), message: z.string(), context: z.string() })
+const location = z.object({ file: z.string(), line: z.number().int().positive(),
+  column: z.number().int().nonnegative().optional(), message: z.string() })
+const report = location.extend({ context: z.string() })
+const failure = location.extend({
+  reason: z.enum(['unsupported-arguments', 'capture-setup-failed', 'missing-byte-column', 'diagnostic-source-mismatch',
+    'source-changed', 'invalid-source-position', 'timing-unavailable', 'sentence-boundary-unmatched', 'replay-budget-used',
+    'replay-process-failed', 'replay-error-unmatched', 'proof-state-unavailable', 'capture-io-failed']),
+  replayMs: z.number().int().nonnegative().optional(),
+})
+
+type CaptureFailure = Pick<z.infer<typeof failure>, 'reason' | 'replayMs'>
+type HostFailure = 'capture-unavailable' | 'compiler-not-observed' | 'diagnostic-unmatched' | 'report-unreadable'
 
 function shellWord(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'"
 }
 
-async function readReport(path: string, maxBytes: number): Promise<z.infer<typeof report> | undefined> {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+async function readReport<T>(path: string, maxBytes: number, schema: z.ZodType<T>): Promise<T | undefined> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  })
+  if (handle === undefined) return undefined
   try {
     const info = await handle.stat()
-    if (!info.isFile() || info.size > maxBytes) return undefined
+    if (!info.isFile() || info.size > maxBytes) throw new Error('Invalid Rocq capture report file')
     const buffer = Buffer.alloc(info.size)
     const { bytesRead } = await handle.read(buffer, 0, info.size, 0)
-    if (bytesRead !== info.size) return undefined
-    return report.parse(JSON.parse(buffer.toString('utf8')))
+    if (bytesRead !== info.size) throw new Error('Incomplete Rocq capture report file')
+    return schema.parse(JSON.parse(buffer.toString('utf8')))
   } finally {
     await handle.close()
   }
 }
 
+function matches(value: z.infer<typeof location> | undefined, error: CompileError): boolean {
+  return value !== undefined && value.file === error.file && value.line === error.line && value.column === error.byteColumn
+    && error.text.includes(value.message)
+}
+
+function logFailure(exec: ToolExecution, error: CompileError, outcome: CaptureFailure | { reason: HostFailure }): void {
+  process.stderr.write('dsh: rocq-compile-feedback ' + JSON.stringify({ callId: exec.callId, file: error.file,
+    line: error.line, column: error.byteColumn, ...outcome }) + '\n')
+}
+
 /** Proof context collected during the original Bash call and consumed by its result formatter. */
 export interface CompilerCapture {
   /**
-   * Match a captured compiler error to the visible diagnostic.
+   * Match a captured compiler error to the visible diagnostic and optionally log why context is missing.
    * @param exec - the completed Bash call.
    * @param error - the diagnostic selected from that call's output.
    * @returns the proof context before the matching failure, if available.
@@ -47,19 +71,25 @@ export interface CompilerCapture {
 /**
  * Observe named compiler calls in foreground Bash on a shared POSIX filesystem.
  * @param ctx - shell environment, tool execution and filesystem providers.
- * @param spec - diagnostic replay and output budgets.
+ * @param spec - compiler output budgets.
  * @param lifetime - cancellation for the owning Rocq plugin.
  * @param active - in-flight collectors joined when the plugin unloads.
- * @returns the collector when the Bash host can run the local wrapper.
+ * @param logFailures - whether to report unavailable state on host stderr.
+ * @returns the compiler collector, including a diagnostic for hosts that cannot run the wrapper.
  */
 export async function registerCompilerCapture(
-  ctx: Context, spec: Pick<RocqProcessSpec, 'timeoutMs' | 'maxStdoutBytes' | 'maxReportChars'>,
-  lifetime: AbortSignal, active: Set<Promise<unknown>>,
-): Promise<CompilerCapture | undefined> {
+  ctx: Context, spec: Pick<RocqProcessSpec, 'maxStdoutBytes' | 'maxReportChars'>,
+  lifetime: AbortSignal, active: Set<Promise<unknown>>, logFailures: boolean,
+): Promise<CompilerCapture> {
   const shellEnv = ctx.get('shellEnv')
   const parent = tmpdir()
   if (!shellEnv || process.platform === 'win32' || process.env.PATH === undefined
-    || ctx.fs.processPathFromHostPath(parent) !== parent || parent.includes(delimiter)) return undefined
+    || ctx.fs.processPathFromHostPath(parent) !== parent || parent.includes(delimiter)) {
+    return { context(exec, error) {
+      if (logFailures) logFailure(exec, error, { reason: 'capture-unavailable' })
+      return undefined
+    } }
+  }
 
   const directory = await mkdtemp(join(parent, 'dsh-rocq-compiler-'))
   ctx.effect(() => async () => {
@@ -70,12 +100,17 @@ export async function registerCompilerCapture(
   const launcher = '#!/bin/sh\nexec '
     + (process.versions.electron ? 'env ELECTRON_RUN_AS_NODE=1 ' : '')
     + [process.execPath, helper].map(shellWord).join(' ') + ' "$0" '
-    + [directory, String(spec.maxStdoutBytes), String(spec.maxReportChars), String(spec.timeoutMs)].map(shellWord).join(' ')
+    + [directory, String(spec.maxStdoutBytes), String(spec.maxReportChars), String(logFailures)]
+      .map(shellWord).join(' ')
     + ' "$@"\n'
   await Promise.all(['coqc', 'rocq'].map(name => writeFile(join(directory, name), launcher, { flag: 'wx', mode: 0o700 })))
 
   const pending = new WeakMap<ToolExecution, string>()
-  const captured = new WeakMap<ToolExecution, z.infer<typeof report>>()
+  const captured = new WeakMap<ToolExecution, {
+    context: z.infer<typeof report> | undefined
+    failure: z.infer<typeof failure> | undefined
+    unreadable: boolean
+  }>()
   ctx.effect(() => shellEnv.register({
     name: 'rocq-compiler-capture',
     variables: {
@@ -103,14 +138,13 @@ export async function registerCompilerCapture(
       try {
         const result = await next()
         if (!exec.signal.aborted && !lifetime.aborted) {
-          try {
-            const value = await readReport(join(path, 'context.json'), spec.maxStdoutBytes)
-            if (value !== undefined) captured.set(exec, value)
-          } catch (error: unknown) {
-            if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-              ctx.logger.debug('Could not read Rocq compiler capture.', error)
-            }
-          }
+          const [success, miss] = await Promise.allSettled([
+            readReport(join(path, 'context.json'), spec.maxStdoutBytes, report),
+            logFailures ? readReport(join(path, 'failure.json'), spec.maxStdoutBytes, failure) : Promise.resolve(undefined),
+          ])
+          captured.set(exec, { context: success.status === 'fulfilled' ? success.value : undefined,
+            failure: miss.status === 'fulfilled' ? miss.value : undefined,
+            unreadable: success.status === 'rejected' || miss.status === 'rejected' })
         }
         return result
       } finally {
@@ -133,9 +167,19 @@ export async function registerCompilerCapture(
     context(exec, error) {
       const value = captured.get(exec)
       captured.delete(exec)
-      if (value?.file !== error.file || value.line !== error.line || value.column !== error.byteColumn
-        || !error.text.includes(value.message)) return undefined
-      return 'Proof context before the failing sentence (captured Rocq compile):\n' + value.context
+      if (value?.context && matches(value.context, error)) {
+        return 'Proof context before the failing sentence (captured Rocq compile):\n' + value.context.context
+      }
+      if (!logFailures) return undefined
+      if (value?.failure && matches(value.failure, error)) {
+        const { reason, replayMs } = value.failure
+        logFailure(exec, error, { reason, replayMs })
+      } else {
+        const reason = value?.unreadable ? 'report-unreadable'
+          : value?.context || value?.failure ? 'diagnostic-unmatched' : 'compiler-not-observed'
+        logFailure(exec, error, { reason })
+      }
+      return undefined
     },
   }
 }

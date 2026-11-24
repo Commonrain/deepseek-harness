@@ -82,7 +82,7 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 
 Use [the Rocq tools comparison](run_rocq_tools_ab.sh) to measure 12 tasks with and without the Rocq tools and compiler feedback on the same DSH build. With `DEEPSEEK_API_KEY` exported, run `./Evaluation/run_rocq_tools_ab.sh --run --build` after source changes. By default each task runs twice per arm, with up to eight concurrent attempts. Use `--repeats 1` for a smaller first pass or `--probe-only` for the keyless image and isolation checks.
 
-The run writes `comparison.csv` and `rocq-tools-comparison.json` under `Evaluation/runs/pvbench/rocq-tools-ab/`. Compare pass counts and total model usage and agent time across all attempts, then compare cost and time for the pairs that passed in both arms. Error coverage counts Bash results with located compiler errors that include automatic proof context. The separate `bash_show_calls` count matches `Show.` and `Show N.` in Bash command text.
+The run writes `comparison.csv` and `rocq-tools-comparison.json` under `Evaluation/runs/pvbench/rocq-tools-ab/`. Compare pass counts and total model usage and agent time across all attempts, then compare cost and time for the pairs that passed in both arms. Error coverage counts Bash results with located compiler errors that include automatic proof context. The separate `bash_show_calls` count matches `Show.` and `Show N.` in Bash command text. Each tools attempt logs the reasons for missing proof context in `agent.stderr.log` with a `dsh: rocq-compile-feedback` prefix.
 
 ### Compare the lemma lookup tool
 

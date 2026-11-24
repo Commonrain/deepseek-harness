@@ -12,7 +12,7 @@ const argumentCounts = new Map([
   ['-output-dir', 1], ['-output-directory', 1],
 ])
 const redirectedOutputs = new Set(['-o', '-dump-glob', '-native-output-dir', '-output-dir', '-output-directory'])
-const diagnostic = /^\s*File "([^"\r\n]+\.v)", lines? (\d+)(?:-\d+)?, characters (\d+)-\d+:\s*\r?\n\s*Error:\s*([^\r\n]+)/mu
+const diagnostic = /^\s*File "([^"\r\n]+\.v)", lines? (\d+)(?:-\d+)?(?:, characters (\d+)-\d+)?:\s*\r?\n\s*Error:\s*([^\r\n]+)/mu
 const timing = /^Chars (\d+) - (\d+) \[.*\] \d+(?:\.\d*)? secs \(.*\)$/u
 
 function sourceOperand(args) {
@@ -48,10 +48,10 @@ async function findExecutable(command, env, launcher) {
   }
 }
 
-function launch(program, args, { env, forward, captureStdout = false, maxBytes, signal }) {
+function launch(program, args, { env, forward, captureStdout = false, maxBytes }) {
   return new Promise(resolveResult => {
     const child = spawn(program, args, {
-      env, signal, killSignal: 'SIGKILL',
+      env,
       stdio: forward ? ['inherit', captureStdout ? 'pipe' : 'inherit', maxBytes > 0 ? 'pipe' : 'inherit']
         : ['ignore', 'ignore', 'pipe'],
     })
@@ -82,7 +82,11 @@ function launch(program, args, { env, forward, captureStdout = false, maxBytes, 
 }
 
 async function boundedRead(path, maxBytes) {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(cause => {
+    if (cause.code !== 'ENOENT') throw cause
+    return undefined
+  })
+  if (file === undefined) return undefined
   try {
     const info = await file.stat()
     if (!info.isFile() || info.size > maxBytes) return undefined
@@ -91,6 +95,21 @@ async function boundedRead(path, maxBytes) {
     return result.bytesRead === info.size ? buffer : undefined
   } finally {
     await file.close()
+  }
+}
+
+function locatedError(stderr) {
+  const match = diagnostic.exec(stderr)
+  if (!match) return undefined
+  return { file: match[1], line: Number(match[2]), column: match[3] === undefined ? undefined : Number(match[3]),
+    message: match[4] }
+}
+
+async function writeFailure(capture, error, failure) {
+  try {
+    await writeFile(join(capture, 'failure.json'), JSON.stringify({ ...error, ...failure }), { flag: 'wx', mode: 0o600 })
+  } catch (cause) {
+    // The host logs a missing report if the sidecar cannot be written.
   }
 }
 
@@ -128,21 +147,26 @@ function insertionOffset(trace, position, sourceBytes, message) {
   if (/^(?:Syntax error|Lexer:)/u.test(message) && last.end <= position) return last.end
 }
 
-async function recover(original, compiler, args, env, sourcePath, sourceFingerprint, scratch, settings) {
-  const error = diagnostic.exec(original.stderr)
-  if (!error || await realpath(error[1]) !== sourcePath) return
+async function recover(error, original, compiler, args, env, sourcePath, sourceFingerprint, scratch, settings) {
+  if (error.column === undefined) return { reason: 'missing-byte-column' }
+  if (await realpath(error.file) !== sourcePath) return { reason: 'diagnostic-source-mismatch' }
   const info = await stat(sourcePath, { bigint: true })
-  if (fingerprint(info) !== sourceFingerprint) return
+  if (fingerprint(info) !== sourceFingerprint) return { reason: 'source-changed' }
   const source = await boundedRead(sourcePath, settings.maxBytes)
-  if (!source || fingerprint(await stat(sourcePath, { bigint: true })) !== sourceFingerprint) return
-  const position = byteOffset(source, Number(error[2]), Number(error[3]))
+  if (!source || fingerprint(await stat(sourcePath, { bigint: true })) !== sourceFingerprint) return { reason: 'source-changed' }
+  const position = byteOffset(source, error.line, error.column)
+  if (position === undefined) return { reason: 'invalid-source-position' }
   const trace = settings.nativeTiming ? original.stdout
     : (await boundedRead(join(scratch, 'sentences'), settings.maxBytes))?.toString('utf8')
-  if (position === undefined || trace === undefined) return
-  const insert = insertionOffset(trace, position, source.length, error[4])
-  if (insert === undefined) return
-  const claim = await open(join(settings.capture, 'claimed'), 'wx', 0o600)
-  await claim.close()
+  if (!trace) return { reason: 'timing-unavailable' }
+  const insert = insertionOffset(trace, position, source.length, error.message)
+  if (insert === undefined) return { reason: 'sentence-boundary-unmatched' }
+  try {
+    await writeFile(join(settings.capture, 'claimed'), '', { flag: 'wx', mode: 0o600 })
+  } catch (cause) {
+    if (cause.code === 'EEXIST') return { reason: 'replay-budget-used' }
+    throw cause
+  }
 
   const probePath = join(await realpath(scratch), basename(sourcePath))
   const proofPath = join(scratch, 'proof-state')
@@ -161,26 +185,27 @@ async function recover(original, compiler, args, env, sourcePath, sourceFingerpr
       case '-output-directory': replayArgs[index] = scratch; break
     }
   }
-  const replay = await launch(compiler, replayArgs, {
-    env, forward: false, maxBytes: settings.maxBytes, signal: AbortSignal.timeout(settings.timeoutMs),
-  })
-  const repeated = diagnostic.exec(replay.stderr)
-  if (replay.error || replay.code === 0 || !repeated || await realpath(repeated[1]) !== probePath
-    || byteOffset(patched, Number(repeated[2]), Number(repeated[3])) !== position + probe.length
-    || repeated[4] !== error[4]) return
+  const start = performance.now()
+  const replay = await launch(compiler, replayArgs, { env, forward: false, maxBytes: settings.maxBytes })
+  const replayMs = Math.round(performance.now() - start)
+  if (replay.error || replay.signal) return { reason: 'replay-process-failed', replayMs }
+  const repeated = locatedError(replay.stderr)
+  if (replay.code === 0 || !repeated || repeated.column === undefined || await realpath(repeated.file) !== probePath
+    || byteOffset(patched, repeated.line, repeated.column) !== position + probe.length
+    || repeated.message !== error.message) return { reason: 'replay-error-unmatched', replayMs }
   const proof = await boundedRead(proofPath + '.out', settings.maxBytes)
-  if (!proof?.length) return
+  if (!proof?.length) return { reason: 'proof-state-unavailable', replayMs }
   const text = [...proof.toString('utf8').trim()]
-  if (!text.length) return
+  if (!text.length) return { reason: 'proof-state-unavailable', replayMs }
   const notice = '\n[Proof context truncated.]'
   const context = text.length <= settings.maxChars ? text.join('')
     : text.slice(0, settings.maxChars - notice.length).join('') + notice
-  const record = JSON.stringify({ file: error[1], line: Number(error[2]), column: Number(error[3]), message: error[4], context })
+  const record = JSON.stringify({ ...error, context })
   await writeFile(join(settings.capture, 'context.json'), record, { flag: 'wx', mode: 0o600 })
 }
 
 async function main() {
-  const [, , launcher, runDirectory, maxBytes, maxChars, timeoutMs, ...args] = process.argv
+  const [, , launcher, runDirectory, maxBytes, maxChars, logFailures, ...args] = process.argv
   const command = basename(launcher)
   const env = { ...process.env }
   const capture = env.DSH_ROCQ_CAPTURE
@@ -195,34 +220,44 @@ async function main() {
   }
   const plain = { env, forward: true, maxBytes: 0 }
   const prefix = command === 'rocq' ? 1 : 0
-  const operand = sourceOperand(args.slice(prefix))
-  if (capture === undefined || operand === undefined || (prefix && args[0] !== 'compile')) {
-    return launch(compiler, args, plain)
+  if (capture === undefined || (prefix && args[0] !== 'compile')) return launch(compiler, args, plain)
+  const logUninstrumented = async (reason) => {
+    if (logFailures !== 'true') return launch(compiler, args, plain)
+    const original = await launch(compiler, args, { ...plain, maxBytes: Number(maxBytes) })
+    const error = original.code === 0 ? undefined : locatedError(original.stderr)
+    if (error) await writeFailure(capture, error, { reason })
+    return original
   }
+  const operand = sourceOperand(args.slice(prefix))
+  if (operand === undefined) return args.some(arg => extname(arg) === '.v')
+    ? logUninstrumented('unsupported-arguments') : launch(compiler, args, plain)
   const { nativeTiming } = operand
   const index = operand.source + prefix
   const settings = { capture, nativeTiming, maxBytes: Number(maxBytes), maxChars: Number(maxChars),
-    timeoutMs: Number(timeoutMs), operand: index, outputs: operand.outputs.map(output => output + prefix) }
+    operand: index, outputs: operand.outputs.map(output => output + prefix) }
   let sourcePath
   let sourceFingerprint
   let scratch
   try {
     sourcePath = await realpath(args[index])
     const info = await stat(sourcePath, { bigint: true })
-    if (!info.isFile() || info.size > BigInt(settings.maxBytes)) return launch(compiler, args, plain)
+    if (!info.isFile() || info.size > BigInt(settings.maxBytes)) return logUninstrumented('capture-setup-failed')
     sourceFingerprint = fingerprint(info)
     scratch = await mkdtemp(join(tmpdir(), 'dsh-rocq-probe-'))
-  } catch {
-    // Optional capture setup; the real compiler still owns its diagnostics.
-    return launch(compiler, args, plain)
+  } catch (cause) {
+    return logUninstrumented('capture-setup-failed')
   }
   try {
     const original = await launch(compiler, nativeTiming ? args : args.concat('-time-file', join(scratch, 'sentences')), {
       env, forward: true, captureStdout: nativeTiming, maxBytes: settings.maxBytes,
     })
     if (original.code !== 0 && !original.error && !original.signal) {
-      await recover(original, compiler, args, env, sourcePath, sourceFingerprint, scratch, settings)
-        .catch(() => undefined)
+      const error = locatedError(original.stderr)
+      if (error) {
+        const failure = await recover(error, original, compiler, args, env, sourcePath, sourceFingerprint, scratch, settings)
+          .catch(() => ({ reason: 'capture-io-failed' }))
+        if (failure && logFailures === 'true') await writeFailure(capture, error, failure)
+      }
     }
     return original
   } finally {
