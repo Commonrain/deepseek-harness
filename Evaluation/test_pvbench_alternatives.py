@@ -18,6 +18,8 @@ from test_pvbench_tools import check_tool_source
 DEFAULT_IMAGE = "dsh-pvbench:rocq-alternatives-ab"
 TRIAL_REVISION = "To revise a retained candidate"
 TRIAL_POSITION = "Try Coq/Rocq code at a source statement, line end or EOF. "
+SINGLE_CANDIDATE = "Supply file, line, column and code for a fresh trial. "
+BATCH_CANDIDATES = "Supply file, line, column and either code or ordered alternatives. "
 
 
 def validate_arm(tool: dict, limit: int, attempt: Path) -> dict:
@@ -27,17 +29,16 @@ def validate_arm(tool: dict, limit: int, attempt: Path) -> dict:
     if limit == 1:
         if "alternatives" in schema or "stop" in schema:
             raise RuntimeError(f"The single-candidate arm exposed batch arguments at {attempt}")
-        if not normalized["description"].startswith(TRIAL_POSITION + "Supply file, line, column and code for a fresh trial. "):
-            raise RuntimeError(f"The single-candidate description is invalid at {attempt}")
     else:
         alternatives = schema.pop("alternatives", None)
         stop = schema.pop("stop", None)
         if not alternatives or not stop or not alternatives["description"].startswith(f"Try 2 to {limit} "):
             raise RuntimeError(f"The agent did not receive the assigned batch limit {limit} at {attempt}")
-    _, marker, rest = normalized["description"].partition(TRIAL_REVISION)
-    if not marker:
-        raise RuntimeError(f"The trial revision description is missing at {attempt}")
-    normalized["description"] = marker + rest
+    position, mode, remaining = normalized["description"].partition(SINGLE_CANDIDATE if limit == 1 else BATCH_CANDIDATES)
+    batch, revision, rest = remaining.partition(TRIAL_REVISION)
+    if not position.startswith(TRIAL_POSITION) or not mode or not revision or (limit == 1 and batch):
+        raise RuntimeError(f"The trial description does not match the assigned mode at {attempt}")
+    normalized["description"] = position + revision + rest
     return normalized
 
 

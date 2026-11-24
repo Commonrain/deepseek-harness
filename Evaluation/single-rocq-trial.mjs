@@ -4,8 +4,10 @@ export const inject = ['tools']
 export function apply(ctx) {
   ctx.on('agent/created', ({ agent }) => {
     const trial = ctx.tools.get('rocq_try')
+    const batch = trial?.description.indexOf('Supply file, line, column and either code or ordered alternatives. ')
     const revision = trial?.description.indexOf('To revise a retained candidate')
-    if (!trial || revision === undefined || revision < 0 || !trial.parameters.properties?.alternatives) {
+    if (!trial || batch === undefined || batch < 0 || revision === undefined || revision <= batch
+      || !trial.parameters.properties?.alternatives) {
       throw new Error('The evaluation control requires the current rocq_try definition.')
     }
     const properties = { ...trial.parameters.properties }
@@ -13,7 +15,7 @@ export function apply(ctx) {
     delete properties.stop
     agent.ctx.tools.register({
       ...trial,
-      description: 'Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and code for a fresh trial. '
+      description: trial.description.slice(0, batch) + 'Supply file, line, column and code for a fresh trial. '
         + trial.description.slice(revision),
       parameters: { ...trial.parameters, properties },
       async execute(args, exec) {

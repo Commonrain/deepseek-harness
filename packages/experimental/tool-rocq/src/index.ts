@@ -327,7 +327,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }))
   ctx.tools.register(defineTool({
     name: 'rocq_try',
-    description: 'Try Coq/Rocq code at a source statement, line end or EOF. Supply file, line, column and either code or ordered alternatives. Batch alternatives you can propose before seeing feedback, such as different lemma applications. Each starts at the same source position with fresh proof state. The batch stops at the first match and reports that trial, or reports the last trial if none matches. To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project.',
+    description: 'Try Coq/Rocq code at a source statement, line end or EOF. '
+      + 'Rocq executes only the source prefix before the selected statement or insertion point, then the candidate. '
+      + 'For `Proof.` followed by `Admitted.`, select `Admitted.` to try tactics after the existing `Proof.`. Add `Qed.` to test closing the proof. '
+      + 'Select `Proof.` for a candidate beginning with `Proof.`. '
+      + 'You can use a saved scratch .v file whose prefix and dependencies check in the configured project. '
+      + 'Supply file, line, column and either code or ordered alternatives. '
+      + 'Batch alternatives you can propose before seeing feedback, such as different lemma applications. Each starts at the same source position with fresh proof state. The batch stops at the first match and reports that trial, or reports the last trial if none matches. '
+      + 'To revise a retained candidate, use base with exactly one of append or replace. The complete revised candidate is tested at the original source position. '
+      + 'Use result with view selectors alone to read frozen feedback without execution. References expire or are evicted. '
+      + 'Select goals={start,end} for a goal interval, goal=N for one goal, or hypotheses={start,end} to page local context. Use steps={start,end} separately for candidate-sentence changes. '
+      + 'Incomplete and rejected candidates report the last valid state. Trials leave source unchanged and discard prover state. External I/O by tactics/plugins is not rolled back. Save an accepted candidate with rocq_apply and compile the project.',
     parameters: {
       result: { type: 'string', description: 'Read a retained trial without execution. Supply selectors only; omit file, line, column and code.' },
       base: { type: 'string', description: 'Retained trial reference to revise and execute again. Omit file, line, column, code and result.' },
@@ -336,9 +346,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         properties: { old_string: { type: 'string', required: true }, new_string: { type: 'string', required: true } } },
       goals: { type: 'object', additionalProperties: false, description: 'Inclusive final goal interval; default all goals within the report limit. Use without goal, hypotheses or steps.',
         properties: { start: { type: 'integer', required: true }, end: { type: 'integer', required: true } } },
-      file: { type: 'string', description: 'Coq/Rocq .v source file, absolute or session-relative.' },
-      line: { type: 'integer', description: 'One-based line of the statement to replace. A line beyond the file appends at EOF.' },
-      column: { type: 'integer', description: 'One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line.' },
+      file: { type: 'string', description: 'Saved .v file, including a scratch file. Use an absolute or session-relative path.' },
+      line: { type: 'integer', description: 'One-based line of the selected statement. A line beyond the file appends at EOF.' },
+      column: { type: 'integer', description: 'One-based Unicode scalar column. For a statement, use its first character after indentation. A column past the line-end cursor inserts at the end of that line.' },
       code: { type: 'string', description: 'One or more complete Coq sentences to try. May leave goals open.' },
       alternatives: { type: 'array', items: { type: 'string' },
         description: `Try 2 to ${resolved.maxAlternatives} independent snippets in order instead of code. Each entry must be a complete candidate. The whole batch shares one trial deadline.` },

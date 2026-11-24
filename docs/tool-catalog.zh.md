@@ -2704,7 +2704,7 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
 
 ### `rocq_try`
 
-在源语句、行尾或文件末尾试验 Coq/Rocq 代码。提供 file、line、column，并选择 code 或按顺序排列的 alternatives。对看到反馈前就能提出的备选方案，例如应用不同引理，可一次提交。每个候选都从同一源码位置的初始证明状态开始。整批在首个匹配时停止并报告该试验结果。没有匹配时，报告最后一次试验。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可直接读取冻结的反馈。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。
+在源语句、行尾或文件末尾试验 Coq/Rocq 代码。Rocq 只执行所选语句或插入点之前的源码前缀，然后执行候选。若 `Proof.` 后面是 `Admitted.`，选中 `Admitted.`，即可在已有 `Proof.` 后试验 tactic。需要验证关证时加上 `Qed.`。若候选以 `Proof.` 开头，就选中 `Proof.`。已保存的临时 .v 文件也可用于试验，前提是它的前缀和依赖能在配置的项目环境中检查。提供 file、line、column，并选择 code 或按顺序排列的 alternatives。对看到反馈前就能提出的备选方案，例如应用不同引理，可一次提交。每个候选都从同一源码位置的初始证明状态开始。整批在首个匹配时停止并报告该试验结果。没有匹配时，报告最后一次试验。修改保留的候选时，传入 base 并且只选择 append 或 replace。完整的新候选会在原源码位置重新试验。仅传 result 和视图选择器可直接读取冻结的反馈。引用可能过期或被淘汰。goals={start,end} 选择目标区间，goal=N 选择单个目标，hypotheses={start,end} 分页读取局部上下文。单独使用 steps={start,end} 读取候选语句的变化。未完成或被拒绝的候选返回最后有效状态。试验保持源码不变，并丢弃 prover 状态。tactic 或插件产生的外部 I/O 不回滚。用 rocq_apply 保存已接受的候选，并编译项目。
 
 ```json
 {
@@ -2758,15 +2758,15 @@ Inspect a Coq/Rocq sentence and its enclosing proposition. file is absolute or r
     },
     "file": {
       "type": "string",
-      "description": "Coq/Rocq .v source file, absolute or session-relative."
+      "description": "Saved .v file, including a scratch file. Use an absolute or session-relative path."
     },
     "line": {
       "type": "integer",
-      "description": "One-based line of the statement to replace. A line beyond the file appends at EOF."
+      "description": "One-based line of the selected statement. A line beyond the file appends at EOF."
     },
     "column": {
       "type": "integer",
-      "description": "One-based Unicode scalar column. A column past the line-end cursor inserts at the end of that line."
+      "description": "One-based Unicode scalar column. For a statement, use its first character after indentation. A column past the line-end cursor inserts at the end of that line."
     },
     "code": {
       "type": "string",
