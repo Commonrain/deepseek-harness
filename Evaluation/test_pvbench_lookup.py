@@ -97,7 +97,10 @@ def inspect_calls(path: Path) -> dict:
                 if tool == "rocq_lookup":
                     lookups.add(step)
                 if tool == "rocq_try":
-                    candidates = (event.get("input") or {}).get("alternatives")
+                    arguments = event.get("input") or {}
+                    file = arguments.get("file")
+                    counts["rocq_try_tmp_file_calls"] += isinstance(file, str) and file.startswith("/tmp/")
+                    candidates = arguments.get("alternatives")
                     if isinstance(candidates, list):
                         counts["batch_calls"] += 1
                         counts["batch_candidates"] += len(candidates)
@@ -116,6 +119,7 @@ def inspect_calls(path: Path) -> dict:
     return {
         "lookup_calls": counts["rocq_lookup"], "try_calls": counts["rocq_try"],
         "inspect_calls": counts["rocq_inspect"], "apply_calls": counts["rocq_apply"],
+        "rocq_try_tmp_file_calls": counts["rocq_try_tmp_file_calls"],
         **{key: counts[key] for key in ("batch_calls", "batch_candidates", "batch_over_four", "batch_matches")},
         "automatic_contexts": counts["automatic_contexts"],
         "bash_located_error_results": counts["bash_located_error_results"],
@@ -210,7 +214,7 @@ def measure(root: Path, flash: bool, *, arms=LOOKUP_ARMS, validate=validate_requ
             "agent_seconds": sum(row["agent_seconds"] or 0 for row in group),
             "reported_flash_idle_cny": sum(costs) if all(value is not None for value in costs) else None,
             **{key: sum(row[key] for row in group) for key in ("requests", "reported_tokens", "lookup_calls",
-              "try_calls", "inspect_calls", "apply_calls", "automatic_contexts",
+              "try_calls", "rocq_try_tmp_file_calls", "inspect_calls", "apply_calls", "automatic_contexts",
               "batch_calls", "batch_candidates", "batch_over_four", "batch_matches",
               "bash_compiler_calls", "bash_coq_query_calls", "bash_located_error_results", "bash_show_calls",
               "source_search_calls", "read_calls")},

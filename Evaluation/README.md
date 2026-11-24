@@ -84,6 +84,12 @@ Use [the Rocq tools comparison](run_rocq_tools_ab.sh) to measure 12 tasks with a
 
 The run writes `comparison.csv` and `rocq-tools-comparison.json` under `Evaluation/runs/pvbench/rocq-tools-ab/`. Compare pass counts and total model usage and agent time across all attempts, then compare cost and time for the pairs that passed in both arms. Error coverage counts Bash results with located compiler errors that include automatic proof context. The separate `bash_show_calls` count matches `Show.` and `Show N.` in Bash command text. Each tools attempt logs the reasons for missing proof context in `agent.stderr.log` with a `dsh: rocq-compile-feedback` prefix.
 
+### Compare Rocq trial descriptions
+
+Run [the description comparison](run_rocq_try_description_ab.sh) with `./Evaluation/run_rocq_try_description_ab.sh --run --build`. It runs counting sort and insertion sort twice per arm. The arms use the same image, task inputs and tools. The first API requests must differ only in the `rocq_try` tool description and the descriptions of `file`, `line` and `column`. Use `--jobs` to change the total concurrency or `--build-only` to skip paid model calls.
+
+Results under `Evaluation/runs/pvbench/rocq-try-description-ab/` include `comparison.csv` and `rocq-try-description-comparison.json`. `rocq_try_tmp_file_calls` counts trials whose `file` argument starts with `/tmp/`.
+
 ### Compare the lemma lookup tool
 
 Run the [lookup comparison](test_pvbench_lookup.py) from the repository root with `DEEPSEEK_API_KEY` exported. It selects eight tasks, repeats each arm three times, and interleaves 48 attempts with at most 12 running concurrently. Both arms use the same pinned `tools` image and task inputs. The script checks that the first model request differs only in whether `rocq_lookup` is declared.

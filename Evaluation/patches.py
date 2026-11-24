@@ -61,6 +61,9 @@ def patch(config: dict, variant: str, tools_template: list, coq_args: list[str])
                                 "config": {"enabled": config["lookup_trial_enabled"]}}]})
     if alternatives_limit == 1:
         rows.append({"insert": [{"id": "single-rocq-trial", "name": "/opt/evaluation/single-rocq-trial.mjs"}]})
+    if "rocq_try_description" in config:
+        rows.append({"insert": [{"id": "rocq-try-description", "name": "/opt/evaluation/rocq-try-description.mjs",
+                                "config": config["rocq_try_description"]}]})
     if search_enabled:
         rows.append({"id": "llm-pi-ai", "config": {"providers": {"strata": {
             "displayName": "Local proof search", "api": "openai-completions",

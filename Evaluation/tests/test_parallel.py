@@ -37,7 +37,8 @@ class ParallelTests(unittest.TestCase):
         self.stack.enter_context(patch.object(runner, 'docker', return_value=subprocess.CompletedProcess(
             [], 0, json.dumps([{'Id': 'sha256:fixture'}]), '')))
         self.stack.enter_context(patch.object(runner, 'image_file', side_effect=lambda config, name:
-                                             '[]' if name == 'tools-template.json' else '{}'))
+                                             '[]' if name == 'tools-template.json'
+                                             else json.dumps({'native': 'native-fixture', 'tools': 'tools-fixture'})))
         self.config = load_config(HERE / 'config.example.json', {
             'ids': [11, 22], 'repeats': 2, 'jobs': 2, 'output': 'runs'})
         self.prepare_calls = []
@@ -211,6 +212,35 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual(overlays[False][:-1], overlays[True][:-1])
         self.assertEqual(overlays[False][-1]['insert'][0]['config'], {'enabled': False})
         self.assertEqual(overlays[True][-1]['insert'][0]['config'], {'enabled': True})
+
+    def test_rocq_description_arms_share_runtime_and_change_only_the_wording(self):
+        descriptions = {'description-old': {'description': 'Old wording'},
+                        'description-new': {'description': 'New wording'}}
+        cases = ['Algorithms/example']
+        self.config.update(dataset='pvbench', cases=cases, variants=['tools'], jobs=1,
+                           rocq_try_descriptions=descriptions)
+        order = []
+        overlays = {}
+
+        def attempt(config, inputs, metadata, path, profile, templates, **kwargs):
+            arm = path.parent.name
+            order.append(arm)
+            self.assertEqual(profile, 'tools')
+            self.assertEqual(config['image'], 'sha256:fixture')
+            overlays[arm] = runner.patch(config, profile, templates, metadata['compile_args'])
+            return self.result(config, inputs, metadata, path, profile, templates, **kwargs)
+
+        with patch.object(runner, 'run_attempt', side_effect=attempt):
+            root = runner.run(self.config, same_runtime=True)
+        old, new = descriptions
+        self.assertEqual(self.prepare_calls, cases)
+        self.assertEqual(order, [old, new, new, old])
+        self.assertEqual(overlays[old][:-1], overlays[new][:-1])
+        for arm, expected in descriptions.items():
+            entry = overlays[arm][-1]['insert'][0]
+            self.assertEqual(entry['name'], '/opt/evaluation/rocq-try-description.mjs')
+            self.assertEqual(entry['config'], expected)
+            self.assertTrue((root / cases[0] / arm / '002/result.json').is_file())
 
     def test_early_attempt_failure_does_not_lose_other_results_or_invent_usage(self):
         self.config.update(ids=[11], repeats=2)

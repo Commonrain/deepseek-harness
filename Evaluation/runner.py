@@ -267,6 +267,9 @@ def attempt_job(config: dict, inputs: Path, metadata: dict, attempt: Path, varia
     if variant in config.get("alternatives_limits", {}):
         profile = "tools"
         config = {**config, "alternatives_limit": config["alternatives_limits"][variant]}
+    if variant in config.get("rocq_try_descriptions", {}):
+        profile = "tools"
+        config = {**config, "rocq_try_description": config["rocq_try_descriptions"][variant]}
     try:
         result = run_attempt(config, inputs, metadata, attempt, profile, templates, probe=probe, stop=stop)
     except Exception as error:
@@ -299,6 +302,10 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     if alternatives_arms and (lookup_ab or probe or not same_runtime
                               or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
         raise ValueError("The alternatives comparison requires PV-bench with one shared enhanced runtime")
+    description_arms = tuple(config.get("rocq_try_descriptions", {}))
+    if description_arms and (lookup_ab or alternatives_arms or probe or not same_runtime
+                             or config["dataset"] != "pvbench" or config["variants"] != ["tools"]):
+        raise ValueError("The Rocq description comparison requires PV-bench with one shared enhanced runtime")
     if not probe and not os.environ.get("DEEPSEEK_API_KEY"):
         raise ValueError("Export DEEPSEEK_API_KEY before starting evaluation")
     stop = Event() if stop is None else stop
@@ -311,7 +318,7 @@ def run(config: dict, probe=False, stop: Event | None = None, *, fail_on_attempt
     write_json(root / "image.json", image)
     runtime = {**config, "image": image, "same_runtime": same_runtime}
     versions = json.loads(image_file(runtime, "versions.json"))
-    paired_arms = LOOKUP_ARMS if lookup_ab else alternatives_arms
+    paired_arms = LOOKUP_ARMS if lookup_ab else alternatives_arms or description_arms
     versions["attempt_versions"] = {variant: versions["tools" if same_runtime or paired_arms else variant]
                                    for variant in (paired_arms or config["variants"])}
     write_json(root / "versions.json", versions)

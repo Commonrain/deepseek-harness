@@ -84,6 +84,12 @@ python3 Evaluation/test_compile_feedback.py --run --cases P042_1551C_interesting
 
 结果写入 `Evaluation/runs/pvbench/rocq-tools-ab/` 下的 `comparison.csv` 和 `rocq-tools-comparison.json`。先比较所有尝试的通过数、模型总用量和 agent 总耗时，再比较双方均通过的配对的费用和耗时。错误覆盖率统计有明确编译错误位置的 Bash 结果中，有多少附上了自动证明状态。`bash_show_calls` 另外统计 Bash 命令文本中的 `Show.` 和 `Show N.`。每次工具组运行会把缺少证明状态的原因写入 `agent.stderr.log`，以 `dsh: rocq-compile-feedback` 开头。
 
+### 比较 Rocq 试验描述
+
+用 `./Evaluation/run_rocq_try_description_ab.sh --run --build` 运行[工具描述对照](run_rocq_try_description_ab.sh)。默认比较计数排序和插入排序，每题每组跑两次。两组使用同一镜像、题目输入和工具。首个 API 请求仅允许 `rocq_try` 的工具描述及 `file`、`line`、`column` 的参数说明不同。用 `--jobs` 调整总并发，或用 `--build-only` 跳过付费模型调用。
+
+结果写入 `Evaluation/runs/pvbench/rocq-try-description-ab/` 下的 `comparison.csv` 和 `rocq-try-description-comparison.json`。`rocq_try_tmp_file_calls` 统计 `file` 参数以 `/tmp/` 开头的试验。
+
 ### 比较引理查询工具
 
 导出 `DEEPSEEK_API_KEY` 后，从仓库根目录运行[引理查询对照测试](test_pvbench_lookup.py)。脚本选择八题，每题每组重复三次，交错调度共 48 次尝试，最多同时运行 12 路。两组使用同一个固定版本的 `tools` 镜像和题目输入。脚本核对首个模型请求是否仅在 `rocq_lookup` 的声明上不同。
